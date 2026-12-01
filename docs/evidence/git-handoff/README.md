@@ -11,4 +11,5 @@ Codex rà danh sách tệp chia sẻ, chỉnh tuyến mở trang tải và viế
 - [Chrome](browser.json) bắt đầu tại trang tải, bấm Đăng nhập, tạo hồ sơ thử và mở đủ tám mục phụ huynh. Không ghi nhận lỗi console. [Trang tải](checkout-download.png) · [Tổng quan](checkout-overview.png)
 - [Pytest](pytest-summary.json) đạt 158 ca, gồm ghép thiết bị, đồng bộ quy tắc, gửi lệnh và nhận xác nhận qua TLS trên loopback. Có một cảnh báo deprecation hiện có của Starlette/httpx.
 - [Cửa sổ native](native/native.json) mở bằng Python nhúng trong payload với dữ liệu thử. Đã kiểm tab hoạt động, tab thay đổi, ba mức xin thêm giờ, kích thước tối thiểu và trạng thái chờ đồng bộ. Chưa nghiệm thu cài/gỡ bộ cài trên máy con, service, DNS, thao tác khóa máy hoặc ghép qua Wi-Fi/LAN thật.
-- Không tìm thấy dữ liệu SQLite, khối khóa riêng hoặc giá trị bí mật đã sinh trong hồ sơ local khi quét các tệp bàn giao. Bộ cài chưa ký số. Repo hiện không có remote.
+- Không tìm thấy dữ liệu SQLite, khối khóa riêng hoặc giá trị bí mật đã sinh trong hồ sơ local khi quét các tệp bàn giao. Bộ cài chưa ký số.
+- Đã đẩy bản bàn giao lên GitHub. Đã clone lại commit `8957619` từ nhánh mặc định `codex/kidsafe-handoff`, kiểm tra có hướng dẫn bàn giao, `.exe` khớp SHA-256 và không có `.runtime` trong checkout.
