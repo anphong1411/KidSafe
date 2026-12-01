@@ -1,0 +1,18 @@
+{
+  "checks": [
+    "Root to download, loaded assets, installer link, visible login and fresh demo account",
+    "Created a test child profile from the normal dashboard entry",
+    "All eight parent destinations rendered on the clean checkout"
+  ],
+  "views": [
+    "overview",
+    "time",
+    "apps",
+    "web",
+    "requests",
+    "devices",
+    "quick-control",
+    "reports"
+  ],
+  "consoleErrors": []
+}

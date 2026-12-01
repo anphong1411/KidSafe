@@ -1,5 +1,9 @@
 # Trạng thái dự án và điểm tiếp tục
 
+## Bản bàn giao cho nhóm qua Git
+
+Đã chuẩn bị nhánh `codex/kidsafe-handoff` với mã nguồn, dependency khóa phiên bản và bộ cài Windows. Launcher và địa chỉ gốc đưa người dùng đến trang tải trước. Đã chạy từ checkout mới, kiểm giao diện bằng Chrome, tải đúng SHA-256 và đạt 158 ca pytest. [Cách nhận và chạy](GIT_HANDOFF.md) · [Bằng chứng](evidence/git-handoff/README.md)
+
 ## Sidebar phụ huynh theo mẫu Wensity
 
 Tám mục điều hướng được chia hai nhóm, có chế độ thu gọn desktop ghi nhớ trên trình duyệt và số yêu cầu chờ duyệt của hồ sơ hiện tại. Đã kiểm tra 32 thao tác trình duyệt và 66 bố cục. [Bằng chứng](evidence/sidebar-refresh/README.md).

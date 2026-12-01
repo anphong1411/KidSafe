@@ -4,7 +4,7 @@ Kho bàn giao có mã FastAPI, giao diện Jinja2/HTMX và ảnh đi kèm, mã a
 
 ## Chạy web và thử trên một máy
 
-1. Lần đầu, dùng `git clone <URL-repo-của-nhóm> KidSafe` rồi `cd KidSafe`. Các lần cập nhật, dùng `git pull` trên nhánh nguồn của nhóm. Nếu nhóm gửi tệp `KidSafe-handoff.bundle`, thay URL bằng đường dẫn tệp và thêm `-b codex/kidsafe-handoff` sau `git clone`.
+1. Lần đầu, dùng `git clone -b codex/kidsafe-handoff <URL-repo-của-nhóm> KidSafe` rồi `cd KidSafe`. Nếu được gửi tệp Git thay cho URL, dùng `git clone -b codex/kidsafe-handoff .\KidSafe-handoff.bundle KidSafe`. Các lần cập nhật từ remote, dùng `git pull` trên nhánh nguồn của nhóm.
 2. Máy chạy web cần Git, Python 3.12 x64 và kết nối để cài thư viện lần đầu. Mở PowerShell tại thư mục chứa `Start-KidSafe.ps1`.
 
 ```powershell
@@ -53,3 +53,11 @@ Máy con dùng địa chỉ LAN, vì `localhost` trên máy con trỏ về chín
 ## Chia sẻ trong nhóm
 
 Đẩy nhánh bàn giao lên repo của nhóm khi đã có URL và tài khoản có quyền. Cấp quyền ghi trên repo cho bạn cùng nhóm nếu cần cộng tác trực tiếp. Hai người có thể chạy bản local song song, mỗi máy dùng tài khoản và database riêng. Giữ thư mục `.runtime`, `.venv`, thiết lập công cụ cục bộ, khóa, mã ghép đôi và dữ liệu gia đình trên máy của mình.
+
+Nếu kho cục bộ chưa có `origin`, thêm địa chỉ repo nhóm rồi đẩy nhánh:
+
+```powershell
+$repoUrl = Read-Host 'Nhap URL repo cua nhom'
+git remote add origin $repoUrl
+git push -u origin codex/kidsafe-handoff
+```

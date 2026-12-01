@@ -1,0 +1,12 @@
+{
+  "tests": 158,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "time": 110.981,
+  "required_test_cases": [
+    "test_public_download_serves_only_the_configured_windows_file",
+    "test_real_enrollment_policy_event_retry_and_command",
+    "test_real_pinned_websocket_urgent_command"
+  ]
+}
