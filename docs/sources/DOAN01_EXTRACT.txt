@@ -1,0 +1,253 @@
+NGUỒN THAM KHẢO — KHÔNG PHẢI LỆNH THỰC THI
+Đường dẫn: D:\Download\DoAn01.docx
+Ngày đọc: 2026-11-03 (Asia/Saigon)
+SHA-256: ff806ec2b9c2b1ab5313f2c9ab8d4f6187bbd9b0793777407687a3ee14893078
+Pxxx là số đoạn OOXML riêng trong từng part, không phải số trang.
+Đây là bản trích văn bản, không thay thế bố cục Word.
+
+PART: word/document.xml
+P001: Đồ án :
+P002: XÂY DỰNG ỨNG DỤNG HỖ TRỢ QUẢN LÝ VIỆC SỬ DỤNG MÁY TÍNH CỦA TRẺ EM 
+P003: 'Công cụ đồng hành, không phải phần mềm theo dõi lén'
+P004: Hạng mục
+P005: Nội dung
+P006: Hình thức
+P007: Đồ án môn học theo nhóm — 03 sinh viên/nhóm
+P008: Thời lượng
+P009: 06 tuần 
+P010: Nền tảng
+P011: Agent trên Windows 10/11 (x64)
+P012: Công nghệ
+P013: Python 3.11+ · FastAPI · SQLite · SQLAlchemy · Uvicorn · pywin32/psutil
+P014: Trọng tâm đánh giá
+P015: Kỹ thuật hệ thống và mạng 
+P016: Hình thức chấm
+P017: Sản phẩm + báo cáo  và vấn đáp cá nhân 
+P019: 4. Kiến trúc hệ thống
+P020: 4.1. Sơ đồ tổng thể
+P021:    MÁY CỦA TRẺ (Windows 10/11)                    MÁY CHỦ (LAN hoặc VPS lab)
+P022:  +---------------------------------+           +-------------------------------+
+P023:  |  OGK-Agent (Python)             |           |  OGK-Server (FastAPI)         |
+P024:  |  +---------------------------+  |  HTTPS    |  +-------------------------+  |
+P025:  |  | Windows Service (SYSTEM)  |  |  TLS1.2+  |  | /auth  /enroll  /policy |  |
+P026:  |  |  - Policy Enforcer        |<-+---------->+->| /events /commands       |  |
+P027:  |  |  - Screen-time Counter    |  | heartbeat |  | /reports /audit         |  |
+P028:  |  |  - App Controller         |  |   60s     |  +-------------------------+  |
+P029:  |  |  - DNS Proxy 127.0.0.1:53 |  |           |  |  SQLite + SQLAlchemy    |  |
+P030:  |  |  - Local cache (SQLite)   |  | WebSocket |  |  (policy, event, audit) |  |
+P031:  |  +---------------------------+  | lenh gap  |  +-------------------------+  |
+P032:  |  +---------------------------+  |           +---------------^---------------+
+P033:  |  | Tray UI (quyen user)      |  |                           | HTTPS
+P034:  |  |  - Dong ho con lai        |  |                  +--------+--------+
+P035:  |  |  - Nut 'Xin them gio'     |  |                  | Dashboard phu   |
+P036:  |  |  - Man hinh minh bach     |  |                  | huynh (web)     |
+P037:  |  +---------------------------+  |                  | Lich - Bao cao  |
+P038:  +---------------------------------+                  +-----------------+
+P039:         ^ named pipe / localhost                      Cau hinh tu xa, moi thiet bi
+P041: 4.2. Thành phần và trách nhiệm
+P042: Thành phần
+P043: Trách nhiệm chính
+P044: Ghi chú kỹ thuật
+P045: OGK-Agent — Service
+P046: Áp dụng chính sách, đếm thời gian, chặn ứng dụng, phân giải DNS có lọc, đệm sự kiện khi mất mạng
+P047: Chạy dưới LocalSystem; dùng pywin32 (win32serviceutil), psutil; khởi động lại bằng Service Recovery Options của SCM
+P048: OGK-Agent — Tray UI
+P049: Giao diện dành cho trẻ: thời gian còn lại, lý do bị chặn, gửi yêu cầu
+P050: Chạy trong phiên người dùng; giao tiếp với service qua named pipe hoặc HTTP 127.0.0.1 có token cục bộ
+P051: OGK-Server
+P052: Xác thực phụ huynh, quản lý thiết bị/trẻ, phát hành chính sách, nhận sự kiện, tổng hợp báo cáo, ghi nhật ký kiểm toán
+P053: FastAPI + Uvicorn + TLS; SQLite với WAL; phân trang và giới hạn tần suất (rate limit)
+P054: Dashboard phụ huynh
+P055: Cấu hình từ xa: quota, lịch tuần, danh sách ứng dụng/miền, duyệt yêu cầu, xem báo cáo
+P056: Jinja2 + HTMX hoặc React nhẹ; phải dùng được trên trình duyệt điện thoại
+P057: Kho dữ liệu cục bộ
+P058: Bản sao chính sách gần nhất + hàng đợi sự kiện
+P059: SQLite trong ProgramData với ACL chỉ SYSTEM/Administrators được ghi
+P061: 4.3. Vòng đời và giao thức (bắt buộc đặc tả trong báo cáo)
+P062: Ghép đôi (enrollment): phụ huynh tạo mã ghép 8 ký tự có hạn 10 phút trên dashboard; agent gửi mã kèm device fingerprint; server trả device_id và cặp token (access ngắn hạn, refresh dài hạn). Đây chính là điểm ghi nhận sự đồng ý của cha mẹ theo Nghị định 13/2023.
+P063: Nhịp tim (heartbeat) 60 giây: agent gửi trạng thái, quota đã dùng, policy_version hiện có; server trả policy_version mới nhất và danh sách lệnh chờ. Lệch phiên bản thì agent gọi GET /policy.
+P064: Lệnh khẩn qua WebSocket: khóa ngay, mở khóa, cộng thêm 15 phút — yêu cầu độ trễ dưới 5 giây.
+P065: Chế độ ngoại tuyến: agent áp chính sách trong bộ nhớ đệm, tiếp tục đếm giờ, đệm sự kiện; khi có mạng thì đồng bộ theo lô, có khóa chống trùng (idempotency key) để sự kiện không bị đếm hai lần.
+P066: Chính sách hết hạn: nhóm phải tự quyết định fail-open hay fail-closed sau N ngày mất kết nối và bảo vệ lựa chọn đó khi vấn đáp.
+P068: 5. Đặc tả chức năng
+P069: Ký hiệu: BẮT BUỘC = điều kiện cần để được chấm; NÊN CÓ = tính vào điểm khá/giỏi; CÓ THÌ TỐT = điểm thưởng, không bắt buộc.
+P070: F1. Quản lý thời gian sử dụng
+P071: Mức
+P072: Yêu cầu
+P073: Tiêu chí nghiệm thu
+P074: BẮT BUỘC
+P075: Hạn mức theo ngày (ví dụ 90 phút), cấu hình riêng cho ngày thường và cuối tuần
+P076: Đặt quota 3 phút, hệ thống khóa đúng hạn
+P077: BẮT BUỘC
+P078: Lịch tuần cho phép/khóa với độ phân giải 30 phút (ma trận 7×48)
+P079: Ngoài khung giờ cho phép, máy bị khóa trong 5 giây
+P080: BẮT BUỘC
+P081: Đếm thời gian sử dụng thực: không tính khi máy khóa hoặc không có thao tác quá 5 phút
+P082: Sai số ≤ ±30 giây trên mỗi giờ so với đồng hồ bấm tay
+P083: BẮT BUỘC
+P084: Cảnh báo trước 10, 5 và 1 phút; có khoảng ân hạn 60 giây để trẻ lưu bài
+P085: Quan sát được trong demo D1
+P086: BẮT BUỘC
+P087: Chống chỉnh đồng hồ hệ thống để kéo dài thời gian
+P088: Lùi đồng hồ 3 giờ: quota không được tăng, sự kiện bị ghi nhận
+P089: NÊN CÓ
+P090: Ngân sách theo nhóm ứng dụng (ví dụ: học tập không giới hạn, trò chơi 45 phút)
+P091: Hai bộ đếm độc lập hoạt động đúng
+P092: CÓ THÌ TỐT
+P093: Cơ chế thưởng giờ khi hoàn thành nhiệm vụ do phụ huynh giao
+P094: —
+P096: F2. Lọc và kiểm soát ứng dụng/website theo độ tuổi
+P097: Mức
+P098: Yêu cầu
+P099: Tiêu chí nghiệm thu
+P100: BẮT BUỘC
+P101: Kiểm soát ứng dụng theo danh sách cho phép/chặn, đối chiếu tên tiến trình kèm mã băm SHA-256 của tệp thực thi
+P102: Đổi tên notepad.exe thành game.exe vẫn bị nhận diện đúng
+P103: BẮT BUỘC
+P104: Khi chặn: kết thúc tiến trình và hiển thị cửa sổ giải thích lý do, không im lặng
+P105: Quan sát trong demo
+P106: BẮT BUỘC
+P107: Lọc website bằng DNS proxy cục bộ tại 127.0.0.1:53, hỗ trợ chặn theo tên miền và toàn bộ tên miền con
+P108: Chặn ≥ 95% trong bộ 50 tên miền kiểm thử; 0 dương tính giả trên 20 tên miền giáo dục
+P109: BẮT BUỘC
+P110: Hạ tầng phân loại theo 6 nhóm: giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi, chưa phân loại — có chính sách mặc định cho trẻ 6–11 tuổi
+P111: Bảng phân loại nộp kèm, tối thiểu 200 mục
+P112: BẮT BUỘC
+P113: Cưỡng chế SafeSearch của công cụ tìm kiếm bằng bản ghi DNS (ví dụ ánh xạ sang forcesafesearch)
+P114: Kiểm chứng bằng nslookup và bằng trình duyệt
+P115: NÊN CÓ
+P116: Đối phó DNS-over-HTTPS: chặn danh sách điểm cuối DoH phổ biến, trả NXDOMAIN cho tên miền canary, khuyến nghị thiết lập chính sách trình duyệt
+P117: Bật DoH trong Chrome: nêu rõ kết quả và cách xử lý
+P118: NÊN CÓ
+P119: Chặn cấu hình lại DNS thủ công (khóa thiết lập card mạng hoặc chuyển hướng cổng 53)
+P120: Đổi DNS sang 8.8.8.8: chứng minh vẫn bị chặn hoặc giải thích giới hạn
+P121: CÓ THÌ TỐT
+P122: Proxy HTTP/HTTPS cục bộ để lọc theo đường dẫn; hoặc bộ lọc WFP
+P123: —
+P125: Quy định về dữ liệu kiểm thử: bộ 50 tên miền phải dùng địa chỉ công khai, an toàn (ví dụ các miền example, miền của trường học, báo điện tử). Tuyệt đối không sử dụng, truy cập hay đính kèm tên miền có nội dung người lớn để 'thử nghiệm'. Nhóm nào nộp danh sách như vậy sẽ bị trừ điểm.
+P126: F3. Ghi nhận và báo cáo hoạt động (minh bạch)
+P127: BẮT BUỘC — Lược đồ sự kiện chỉ gồm: ts, device_id, child_id, type, subject, duration_sec, policy_id. Trong đó type thuộc {app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted}. Trường subject là tên ứng dụng hoặc tên miền cấp hai, không phải URL đầy đủ.
+P128: BẮT BUỘC — Dashboard phụ huynh: biểu đồ thời lượng theo ngày và theo tuần, top 10 ứng dụng, top 10 tên miền, số lần bị chặn, danh sách yêu cầu của trẻ.
+P129: BẮT BUỘC — Màn hình 'Hôm nay em đã dùng gì' cho trẻ, hiển thị cùng dữ liệu bằng ngôn ngữ đơn giản và hình ảnh minh họa.
+P130: BẮT BUỘC — Thời hạn lưu trữ 90 ngày, có tác vụ tự động xóa; nút 'Xóa toàn bộ dữ liệu của con tôi' xóa đồng thời trên server và trong bộ đệm của agent.
+P131: BẮT BUỘC — Tệp PRIVACY.md dạng bảng: mỗi trường dữ liệu ↔ mục đích ↔ thời hạn lưu ↔ ai xem được. Trường nào không giải thích được mục đích thì phải loại khỏi lược đồ.
+P132: NÊN CÓ — Xuất báo cáo tuần ra PDF hoặc CSV.
+P133: CÓ THÌ TỐT — Gợi ý 'thời gian nghỉ mắt' theo quy tắc 20-20-20 cho học sinh tiểu học.
+P134: F4. Agent, bảng điều khiển và cấu hình từ xa
+P135: BẮT BUỘC — Mô hình dữ liệu hỗ trợ 1 phụ huynh : n trẻ : m thiết bị.
+P136: BẮT BUỘC — Thay đổi chính sách trên dashboard có hiệu lực trên máy trẻ trong vòng 60 giây; lệnh khẩn (khóa ngay, cộng giờ) trong vòng 5 giây.
+P137: BẮT BUỘC — Chính sách có đánh số phiên bản và ký hiệu toàn vẹn (HMAC hoặc chữ ký) để agent từ chối chính sách bị sửa đổi.
+P138: BẮT BUỘC — Nhật ký kiểm toán mọi thay đổi: ai, lúc nào, từ địa chỉ IP nào, giá trị cũ và mới. Trẻ được quyền xem nhật ký này (nguyên tắc NT5).
+P139: NÊN CÓ — Quy trình gỡ cài đặt hợp pháp: nhập mật khẩu phụ huynh trên chính máy trẻ, có ghi sự kiện gỡ.
+P140: CÓ THÌ TỐT — Chế độ 'tạm nghỉ của phụ huynh' (tạm dừng toàn bộ kiểm soát trong 2 giờ, có ghi log).
+P141: F5. Bảo mật và quyền riêng tư
+P142: Hạng mục
+P143: Yêu cầu tối thiểu
+P144: Xác thực phụ huynh
+P145: Băm mật khẩu bằng Argon2id hoặc scrypt (passlib); tối thiểu 10 ký tự; khóa tạm 15 phút sau 5 lần sai; giới hạn tần suất theo IP. TOTP hai yếu tố là điểm cộng.
+P146: Phiên làm việc
+P147: Cookie HttpOnly, Secure, SameSite=Lax; hạn phiên 12 giờ; đăng xuất hủy phiên phía máy chủ; chống CSRF cho mọi thao tác ghi.
+P148: Kênh truyền
+P149: TLS 1.2+ (có thể dùng CA tự ký trong môi trường phòng lab); agent ghim chứng chỉ (certificate pinning) và từ chối kết nối khi không khớp.
+P150: Định danh thiết bị
+P151: Token truy cập hạn 15 phút + refresh token; gắn với device_id; danh sách thu hồi khi gỡ thiết bị.
+P152: Dữ liệu lưu trữ
+P153: Mã hóa trường nhạy cảm bằng AES-GCM; khóa lấy từ biến môi trường hoặc DPAPI, không hardcode; băm bí mật thiết bị.
+P154: Phân quyền
+P155: Ba vai trò: parent, child-view, admin. Bắt buộc kiểm tra quyền sở hữu ở tầng truy vấn để chống IDOR (không chỉ ẩn nút trên giao diện).
+P156: Đặc quyền cục bộ
+P157: Tài khoản của trẻ không thuộc nhóm Administrators; thư mục cấu hình của agent đặt ACL chỉ SYSTEM và Administrators được ghi.
+P158: Mô hình mối đe dọa
+P159: Bảng STRIDE tối thiểu 8 mối đe dọa, bắt buộc bao gồm kịch bản 'chính trẻ là người tấn công' và kịch bản 'sản phẩm bị lạm dụng để theo dõi người lớn (stalkerware)'.
+P160: Chống lạm dụng
+P161: Sản phẩm không được có chế độ ẩn. Nếu không thể hiển thị biểu tượng, agent phải tự dừng. Tài liệu phải nêu rõ phạm vi sử dụng hợp pháp.
+P164: 6. Hạng mục về kỹ thuật hệ thống và mạng
+P165: nhóm phải nộp thêm một Báo cáo kỹ thuật (phụ lục của báo cáo chính) gồm đủ sáu mục dưới đây. Thiếu mục nào trừ điểm mục đó.
+P166: #
+P167: Nội dung
+P168: Yêu cầu cụ thể
+P169: M1
+P170: Sơ đồ luồng gói tin
+P171: Vẽ đường đi đầy đủ khi trẻ mở một trang bị chặn: trình duyệt → stub resolver → DNS proxy của agent → tra cứu danh sách → phản hồi; kèm ảnh chụp Wireshark hoặc tcpdump minh họa truy vấn và phản hồi.
+P172: M2
+P173: So sánh phương án chặn
+P174: Bảng so sánh tệp hosts, DNS proxy cục bộ, proxy HTTP(S), bộ lọc WFP theo 5 tiêu chí: độ chính xác, khả năng chặn HTTPS, chi phí hiện thực, khả năng bị vượt, ảnh hưởng hiệu năng. Nêu rõ vì sao chọn phương án chính.
+P175: M3
+P176: Phân tích đường vòng
+P177: Tối thiểu 7 kỹ thuật vượt rào: đổi DNS thủ công, DNS-over-HTTPS, DNS-over-TLS, VPN/proxy công cộng, truy cập trực tiếp bằng địa chỉ IP, Safe Mode, khởi động từ USB, tài khoản Windows khác, kết thúc tiến trình. Mỗi kỹ thuật: mô tả, kết quả thử nghiệm thực tế, biện pháp đối phó hoặc lý do chấp nhận rủi ro.
+P178: M4
+P179: Đo hiệu năng
+P180: CPU và RAM của agent lúc rảnh và lúc cao điểm; độ trễ phân giải DNS (p50, p95) có và không có agent; độ trễ áp dụng chính sách từ dashboard đến máy trẻ. Mỗi phép đo tối thiểu 30 mẫu, có nêu phương pháp đo.
+P181: M5
+P182: Khả năng chịu lỗi
+P183: Ba kịch bản: mất mạng, máy chủ ngừng hoạt động, agent bị kết thúc. Mô tả hành vi mong đợi, hành vi thực tế và thời gian phục hồi.
+P184: M6
+P185: Đồng bộ thời gian
+P186: Cơ chế chống lệch và chống chỉnh đồng hồ: sử dụng đồng hồ đơn điệu (monotonic clock), đối chiếu thời gian máy chủ mỗi nhịp tim, ngưỡng cảnh báo.
+P189: 8. Sản phẩm phải nộp
+P190: Thư mục / tệp
+P191: Nội dung
+P192: Ghi chú
+P193: /agent
+P194: Mã nguồn agent, requirements.txt, hướng dẫn cài dịch vụ
+P195: Phải chạy được trên máy Windows sạch
+P196: /server
+P197: Mã nguồn FastAPI, migration, dữ liệu mẫu (seed)
+P198: Kèm tài khoản demo trong README
+P199: /dashboard
+P200: Giao diện phụ huynh và màn hình minh bạch cho trẻ
+P201: Dùng được trên trình duyệt điện thoại
+P202: /tests
+P203: Kiểm thử tự động: tối thiểu 15 unit test và 5 kịch bản tích hợp
+P204: Nộp kèm ảnh chụp kết quả chạy
+P205: /docs/BaoCao.docx
+P206: Báo cáo chính 20–30 trang
+P207: Có mục phân công và tự đánh giá đóng góp theo phần trăm
+P208: /docs/BaoCaoKyThuatMang.pdf
+P209: Phụ lục M1–M6
+P210: Hạng mục trọng tâm chấm điểm
+P211: /docs/PRIVACY.md
+P212: Bảng dữ liệu – mục đích – thời hạn – người xem
+P213: Viết thêm một phiên bản dành cho trẻ đọc
+P214: /docs/THREATMODEL.md
+P215: Bảng STRIDE và checklist ASVS
+P216: Tối thiểu 8 mối đe dọa
+P217: /docs/AI_USAGE.md
+P218: Khai báo sử dụng công cụ AI
+P219: Nêu rõ phần nào, công cụ nào, đã kiểm chứng ra sao
+P220: /demo/video.mp4
+P221: Video demo 5–7 phút
+P222: Có phụ đề hoặc thuyết minh tiếng Việt
+P223: /README.md
+P224: Cài đặt được trong 15 phút trên máy sạch
+P225: Giảng viên sẽ cài thử theo đúng tài liệu này
+P227: Phụ lục. Bộ dữ liệu kiểm thử gợi ý
+P228: Nhóm
+P229: Số lượng
+P230: Nguyên tắc chọn
+P231: Giáo dục
+P232: 20
+P233: Cổng thông tin trường học, thư viện số, từ điển, nền tảng học trực tuyến — dùng để kiểm tra dương tính giả
+P234: Giải trí phù hợp lứa tuổi
+P235: 10
+P236: Kênh video thiếu nhi, trang truyện tranh giáo dục
+P237: Mạng xã hội
+P238: 8
+P239: Kiểm tra chính sách mặc định cho nhóm 6–11 tuổi
+P240: Trò chơi trực tuyến
+P241: 7
+P242: Kiểm tra ngân sách thời gian theo nhóm ứng dụng
+P243: Điểm cuối DoH
+P244: 5
+P245: Kiểm tra khả năng phát hiện và xử lý DNS-over-HTTPS
+P246: Tên miền mô phỏng cần chặn
+P247: 10
+P248: Bắt buộc dùng tên miền thử nghiệm trung tính hoặc miền do nhóm tự đăng ký; tuyệt đối không dùng nội dung người lớn thật
+P250: — Hết —
+
+PART: word/header1.xml
+P001: Đồ án môn học — OpenGuard Kids · Khoa CNTT, HCMUS
+
+PART: word/footer1.xml
+P001: Trang 9
+

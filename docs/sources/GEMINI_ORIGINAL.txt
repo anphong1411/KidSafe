@@ -1,0 +1,69 @@
+PHẦN 1: Cơ chế Brainstorming và Nơi lưu trữ ý tưởngNơi lưu trữ: Tệp /docs/BRAINSTORM_NOTES.md (được khởi tạo ngay ở Bước 1).Cách thức hoạt động: Sau khi Codex hoàn thành một phần code hoặc tài liệu, AI sẽ không dừng lại ở đó mà sẽ chủ động đưa ra 2–3 câu hỏi ngắn gọn (hoặc các phương án lựa chọn A/B/C) để bạn quyết định hướng đi tiếp theo. Bất kỳ câu trả lời nào của bạn sẽ được AI cập nhật thẳng vào tệp BRAINSTORM_NOTES.md này để giữ mạch dự án xuyên suốt.PHẦN 2: Quy trình 6 bước thực hiện đồ án (Kèm Prompt cho Codex)Bước 1: Khởi tạo cấu trúc, Tài liệu pháp lý & Sổ tay BrainstormingMục tiêu: Tạo khung thư mục đúng chuẩn đồ án, thiết lập các tệp tài liệu nền tảng và tệp ghi chú ý tưởng.   Prompt gửi Codex:PlaintextHãy khởi tạo cấu trúc thư mục chuẩn cho đồ án OGK bao gồm: /agent, /server, /dashboard, /tests, /docs, /demo và /README.md.
+Chưa viết code vội, hãy tạo trước các tệp sau với nội dung hoàn chỉnh bám sát yêu cầu đồ án:
+1. AGENTS.md: Quy chuẩn kiến trúc (Python 3.11+, FastAPI, SQLite WAL, lược đồ sự kiện tối giản 7 trường, không lưu URL đầy đủ, không có chế độ chạy ẩn).
+2. /docs/BRAINSTORM_NOTES.md: Sổ tay ghi chép các ý tưởng, quyết định thiết kế và câu hỏi thảo luận giữa tôi và AI trong quá trình làm đồ án. Hãy tạo khung sẵn với tiêu đề ngày hôm nay.
+3. /docs/PRIVACY.md: Bảng đối chiếu dữ liệu (trường, mục đích, thời hạn 90 ngày, người xem) và một phiên bản viết đơn giản cho trẻ em.
+4. /docs/THREATMODEL.md: Bảng phân tích STRIDE tối thiểu 8 mối đe dọa (có kịch bản trẻ tự tấn công và stalkerware) kèm checklist ASVS.
+5. /docs/AI_USAGE.md: Khung khai báo sử dụng AI[cite: 1].
+Sau khi hoàn thành, hãy đặt ra 2 câu hỏi brainstorming đầu tiên về việc lựa chọn giao diện Dashboard (Jinja2+HTMX hay React) để tôi quyết định.
+Bước 2: Xây dựng Backend OGK-Server & Cơ sở dữ liệuMục tiêu: Xây dựng máy chủ FastAPI, cơ sở dữ liệu SQLite, hệ thống xác thực bảo mật và API đồng bộ.Prompt gửi Codex:PlaintextHãy xây dựng phần /server sử dụng FastAPI, Uvicorn (TLS), SQLAlchemy và SQLite (bật chế độ WAL)[cite: 1].
+Các chức năng bắt buộc phải có:
+1. Mô hình dữ liệu hỗ trợ tỉ lệ 1 phụ huynh : n trẻ : m thiết bị[cite: 1].
+2. Xác thực phụ huynh bằng Argon2id (tối thiểu 10 ký tự, khóa tạm 15 phút sau 5 lần sai, rate limit theo IP, cookie HttpOnly/Secure/SameSite=Lax, chống CSRF và chống IDOR cho 3 vai trò: parent, child-view, admin)[cite: 1].
+3. API ghép đôi thiết bị (/enroll) bằng mã 8 ký tự có hạn 10 phút, trả về device_id và cặp token[cite: 1].
+4. API nhịp tim (/events, /policy) xử lý sự kiện theo lô kèm khóa chống trùng (idempotency key), kiểm tra chữ ký HMAC của policy, ghi nhật ký kiểm toán (/audit) và tự động xóa dữ liệu sau 90 ngày + API xóa toàn bộ dữ liệu của con[cite: 1].
+5. Kênh WebSocket cho lệnh khẩn cấp (khóa ngay, mở khóa, cộng 15 phút) với độ trễ dưới 5 giây[cite: 1].
+6. Tệp seed.py nạp sẵn tài khoản demo và danh sách 200 mục phân loại mẫu (6 nhóm) cùng 50 tên miền kiểm thử an toàn[cite: 1].
+Sau khi viết xong, hãy gợi ý các phương án xử lý ngoại lệ khi mất kết nối mạng để tôi brainstorm thêm.
+Bước 3: Xây dựng Giao diện Web /dashboard (Phụ huynh & Trẻ em)Mục tiêu: Tạo giao diện quản trị cho phụ huynh và màn hình minh bạch cho trẻ[cite: 1].Prompt gửi Codex:PlaintextHãy xây dựng giao diện /dashboard bằng Jinja2 + HTMX (hoặc React nhẹ) kết hợp Tailwind CSS, chạy mượt trên cả trình duyệt máy tính và điện thoại[cite: 1]:
+1. Dashboard phụ huynh: Màn hình tạo mã ghép 8 ký tự, cấu hình quota ngày (ngày thường/cuối tuần) và ma trận lịch tuần 7x48 (độ phân giải 30 phút)[cite: 1]; quản lý danh sách chặn ứng dụng/tên miền; khu vực nút lệnh khẩn cấp qua WebSocket (Khóa ngay, Mở khóa, Cộng 15 phút); biểu đồ thống kê Chart.js (thời lượng theo ngày/tuần, top 10 app, top 10 domain, số lần bị chặn); duyệt yêu cầu xin thêm giờ; và nút 'Xóa toàn bộ dữ liệu của con tôi'[cite: 1].
+2. Màn hình minh bạch cho trẻ ('Hôm nay em đã dùng gì'): Giao diện trực quan, thân thiện (dùng icon/emoji), thanh tiến trình thời gian còn lại, giải thích lý do chặn bằng ngôn ngữ tích cực, và hiển thị nhật ký kiểm toán công khai[cite: 1].
+Sau khi hoàn thành, hãy hỏi tôi xem có muốn tùy chỉnh thêm biểu đồ hay màu sắc cảnh báo nào không và ghi nhận ý kiến vào /docs/BRAINSTORM_NOTES.md.
+Bước 4: Xây dựng OGK-Agent (Windows Service, Tray UI & Quản lý thời gian)Mục tiêu: Viết dịch vụ chạy ngầm trên Windows, đếm thời gian thực và kiểm soát ứng dụng[cite: 1].Prompt gửi Codex:PlaintextHãy xây dựng phần /agent chạy trên Windows 10/11 (x64)[cite: 1]:
+1. OGK-Agent Service: Chạy dưới quyền LocalSystem dùng pywin32 và psutil[cite: 1]; có hàng đợi SQLite cục bộ trong ProgramData (chỉ SYSTEM/Administrators được ghi); gửi heartbeat mỗi 60 giây; nhận lệnh khẩn qua WebSocket (kèm certificate pinning và xác thực HMAC policy)[cite: 1].
+2. Cơ chế đếm thời gian thực: Không tính khi máy khóa hoặc không có thao tác bàn phím/chuột quá 5 phút; sử dụng monotonic clock đối chiếu với server để chống trẻ chỉnh lùi đồng hồ hệ thống[cite: 1].
+3. Kiểm soát ứng dụng: Đối chiếu tên tiến trình kèm mã băm SHA-256 của tệp thực thi (đổi tên notepad.exe thành game.exe vẫn bị nhận diện); khi chặn thì kết thúc tiến trình và hiển thị cửa sổ giải thích lý do[cite: 1].
+4. Tray UI (Phiên người dùng): Hiển thị đồng hồ đếm ngược, cảnh báo trước 10, 5, 1 phút (kèm 60 giây ân hạn), nút xin thêm giờ, nút mở màn hình minh bạch[cite: 1]. Lưu ý: Nếu không hiện được biểu tượng trên Tray, Agent phải tự dừng để chống lạm dụng theo dõi lén[cite: 1].
+Sau khi code xong, hãy đặt câu hỏi để tôi lựa chọn cách hiển thị thông báo cảnh báo cho trẻ sao cho đỡ gây ức chế nhất, sau đó cập nhật vào /docs/BRAINSTORM_NOTES.md.
+Bước 5: Tích hợp DNS Proxy cục bộ vào OGK-AgentMục tiêu: Lọc tên miền, chống DoH và cưỡng chế SafeSearch[cite: 1].Prompt gửi Codex:PlaintextHãy tích hợp mô-đun DNS Proxy cục bộ lắng nghe tại 127.0.0.1:53 vào /agent[cite: 1]:
+1. Lọc truy vấn DNS theo danh sách tên miền và toàn bộ tên miền con dựa trên policy từ server (đạt tỉ lệ chặn >= 95% trên bộ 50 tên miền kiểm thử, 0 dương tính giả trên 20 tên miền giáo dục)[cite: 1].
+2. Cưỡng chế SafeSearch cho các công cụ tìm kiếm bằng cách ánh xạ bản ghi DNS sang địa chỉ forcesafesearch[cite: 1].
+3. Đối phó DNS-over-HTTPS (DoH): Chặn danh sách điểm cuối DoH phổ biến và trả về NXDOMAIN cho tên miền canary[cite: 1].
+4. Ghi nhận sự kiện domain_query và blocked_domain (chỉ lưu tên miền cấp hai vào trường subject, tuyệt đối không lưu URL đầy đủ) để đồng bộ về server[cite: 1].
+Hãy viết thêm kịch bản test nhanh bằng lệnh nslookup cho mô-đun này[cite: 1].
+Bước 6: Kiểm thử tự động (/tests), Đo hiệu năng (M1-M6) & Hoàn thiện /README.mdMục tiêu: Hoàn thiện bộ test và tài liệu kỹ thuật mạng nộp đồ án[cite: 1].Prompt gửi Codex:PlaintextHãy hoàn thiện các hạng mục cuối cùng của đồ án:
+1. Thư mục /tests: Viết tối thiểu 15 unit test và 5 kịch bản tích hợp bằng pytest (kiểm tra đếm giờ, chống chỉnh đồng hồ, mã băm SHA-256, HMAC, lọc DNS, chống IDOR)[cite: 1].
+2. Kịch bản đo hiệu năng tự động (benchmark.py): Thu thập tối thiểu 30 mẫu cho mức CPU/RAM của agent, độ trễ phân giải DNS (p50, p95) và độ trễ áp dụng chính sách phục vụ phụ lục Báo cáo kỹ thuật mạng M1–M6[cite: 1].
+3. Tệp /README.md: Hướng dẫn chi tiết từng bước để cài đặt và chạy toàn bộ hệ thống trên máy Windows sạch trong vòng 15 phút (kèm tài khoản demo)[cite: 1].
+Hãy tổng hợp lại toàn bộ các quyết định đã thảo luận trong /docs/BRAINSTORM_NOTES.md vào phần ghi chú cuối của báo cáo.
+PHẦN 3: Nội dung mẫu các tệp .md cốt lõiBạn có thể yêu cầu Codex tạo hoặc tự tạo hai tệp quan trọng nhất sau đây trong thư mục /docs/:1. Nội dung mẫu tệp /docs/PRIVACY.mdMarkdown# Chính sách Quyền riêng tư và Bảo vệ Dữ liệu (OGK)
+
+## 1. Bảng minh bạch dữ liệu (Dành cho Phụ huynh)
+| Trường dữ liệu (`subject`) | Mục đích thu thập | Thời hạn lưu trữ | Ai được xem? |
+| :--- | :--- | :--- | :--- |
+| `ts`, `device_id`, `child_id` | Định danh thiết bị và thời điểm phát sinh sự kiện | 90 ngày (tự động xóa) | Phụ huynh, Hệ thống |
+| `type`, `policy_id` | Theo dõi loại sự kiện (chặn app, truy vấn DNS) và phiên bản chính sách | 90 ngày (tự động xóa) | Phụ huynh, Trẻ em, Hệ thống |
+| `subject` (Tên ứng dụng / Tên miền cấp hai) | Thống kê thói quen sử dụng, hiển thị biểu đồ top 10 | 90 ngày (tự động xóa) | Phụ huynh, Trẻ em |
+| `duration_sec` | Tính toán hạn mức thời gian sử dụng trong ngày | 90 ngày (tự động xóa) | Phụ huynh, Trẻ em |
+
+*Lưu ý: Mọi trường dữ liệu không có trong bảng trên đều bị loại bỏ khỏi lược đồ cơ sở dữ liệu. Dữ liệu nhạy cảm được mã hóa AES-GCM. Phụ huynh có quyền bấm nút 'Xóa toàn bộ dữ liệu của con tôi' để xóa sạch lập tức trên cả Server và Agent.*
+
+---
+
+## 2. Em hiểu gì về dữ liệu của mình? (Dành cho Học sinh)
+* **Bố mẹ thu thập cái gì của em?** Bố mẹ chỉ xem tên các trò chơi, ứng dụng hoặc trang web em mở, cùng thời gian em dùng để biết em có cần nghỉ ngơi hay không.
+* **Bố mẹ KHÔNG thu thập gì?** Bố mẹ tuyệt đối không chụp lén màn hình, không đọc nội dung chat riêng tư, không nghe lén và không theo dõi lén em.
+* **Dữ liệu đi đâu?** Dữ liệu được lưu trong máy gia đình và tự động xóa sạch sau 90 ngày. Em có quyền xem lại lịch sử hoạt động của mình bất cứ lúc nào trên màn hình minh bạch.
+2. Nội dung mẫu tệp /docs/THREATMODEL.mdMarkdown# Mô hình Mối đe dọa (Threat Model - STRIDE) & Checklist ASVS
+
+## 1. Bảng phân tích STRIDE (Tối thiểu 8 kịch bản)
+| ID | Mối đe dọa (STRIDE) | Mô hình / Kịch bản tấn công thực tế | Biện pháp đối phó kỹ thuật trong OGK |
+| :--- | :--- | :--- | :--- |
+| T1 | **Spoofing** (Giả mạo) | Kẻ tấn công giả mạo Agent gửi sự kiện giả về Server. | Sử dụng cặp token gắn với `device_id` và xác thực chữ ký HMAC trên mỗi gói tin. |
+| T2 | **Tampering** (Sửa đổi dữ liệu) | Trẻ em cố tình sửa đổi tệp cấu hình chính sách cục bộ trên máy tính. | Chính sách được bảo vệ bằng chữ ký số/HMAC; Agent từ chối mọi chính sách bị can thiệp. |
+| T3 | **Repudiation** (Chối bỏ hành động) | Phụ huynh chối bỏ việc đã thay đổi khung giờ chặn của con. | Mọi thay đổi đều được ghi vào bảng nhật ký kiểm toán (`/audit`) lưu vết IP, thời gian và giá trị cũ/mới[cite: 1]. |
+| T4 | **Information Disclosure** (Lộ lọt thông tin) | Kẻ tấn công đánh cắp cơ sở dữ liệu sự kiện trên đường truyền hoặc ổ cứng. | Kênh truyền bắt buộc dùng TLS 1.2+ (Certificate Pinning); dữ liệu nhạy cảm mã hóa AES-GCM[cite: 1]. |
+| T5 | **Denial of Service** (Từ chối dịch vụ) | Trẻ cố tình làm tràn bộ nhớ đệm sự kiện khi mất mạng để sập Agent. | Hàng đợi SQLite cục bộ có cơ chế giới hạn dung lượng và tự động đồng bộ khi có mạng. |
+| T6 | **Elevation of Privilege** (Leo thang đặc quyền) | Trẻ em (tài khoản User thường) tìm cách tắt Windows Service của Agent. | Service chạy dưới quyền `LocalSystem`, cấu hình Service Recovery tự khởi động lại; cấu hình ACL chỉ `SYSTEM` và `Administrators` được sửa[cite: 1]. |
+| T7 | **Child as Attacker** (Chính trẻ là kẻ tấn công) | Trẻ lùi đồng hồ hệ thống Windows để kéo dài thời gian chơi game. | Sử dụng đồng hồ đơn điệu (`monotonic clock`) kết hợp đối chiếu thời gian server qua heartbeat, vô hiệu hóa tăng quota khi lùi giờ[cite: 1]. |
+| T8 | **Stalkerware Abuse** (Lạm dụng theo dõi lén) | Người lớn dùng phần mềm để the

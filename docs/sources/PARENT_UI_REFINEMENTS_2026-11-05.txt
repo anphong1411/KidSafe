@@ -1,0 +1,56 @@
+Hãy cập nhật lại giao diện Dashboard phụ huynh (Jinja2 + Tailwind CSS) theo đúng các yêu cầu tinh chỉnh chi tiết dưới đây:
+
+1. KHU VỰC TÀI KHOẢN & MENU CÀI ĐẶT (Góc dưới cùng bên trái Sidebar):
+   - Sửa lại phần hiển thị tên tài khoản (ví dụ: "parent@kidsafe.local" hoặc tên hiển thị) sao cho BẮT BUỘC nằm gọn trên 1 dòng duy nhất (dùng text-nowrap / truncate và nới rộng khung chữ), không bị rớt chữ "al" xuống dòng thứ 2.
+   - Tăng kích thước và độ đậm (font-semibold, cỡ chữ 15px-16px) cho tên tài khoản và chữ "Phụ huynh" bên dưới rõ ràng như thiết kế profile của Gemini.
+   - Thay nút mũi tên (↗) bên phải bằng biểu tượng Bánh răng cài đặt (Gear SVG icon ⚙️).
+   - Khi bấm vào biểu tượng bánh răng ⚙️, hiển thị một menu popup/dropdown (hoặc modal) gồm 3 tùy chọn:
+     1) "Hoạt động & Thay đổi": Mở modal/drawer hiển thị danh sách "Những thay đổi liên quan đến con" (Audit log).
+     2) "Xóa dữ liệu của con": Mở hộp thoại xác nhận "Xóa toàn bộ dữ liệu của con" (xóa trên server và gửi lệnh xóa xuống agent).
+     3) "Đăng xuất": Đăng xuất khỏi phiên làm việc.
+   - XÓA mục "Minh bạch & dữ liệu" khỏi thanh menu điều hướng bên trái (Sidebar) vì đã tích hợp vào menu bánh răng ⚙️.
+   - Thay các dấu chấm tròn 'o' ở các mục còn lại trên Sidebar bằng SVG icon tương ứng (Tổng quan, Thời gian & lịch, Ứng dụng, Lọc website, Yêu cầu từ con, Thiết bị & ghép đôi, Báo cáo).
+
+2. TĂNG KÍCH THƯỚC CHỮ (Áp dụng đồng bộ trên các trang):
+   - Tăng cỡ chữ và độ đậm rõ rệt cho các thành phần sau:
+     + Đường dẫn breadcrumb ở đầu trang: "Gia đình / Tổng quan" (tăng lên khoảng 15px-16px, font-medium).
+     + Tiêu đề chính của trang: "Tổng quan" (tăng lên 30px-32px, font-bold).
+     + Liên kết góc trên bên phải: "Xem màn hình của con ↗" (tăng lên 15px-16px, font-semibold, có thể bọc dạng nút viền nhẹ).
+     + Tiêu đề thẻ biểu đồ: "Một tuần sử dụng" (tăng lên 20px-22px, font-bold).
+
+3. XÓA CÁC DÒNG CHỮ RƯỜM RÀ KHÔNG CẦN THIẾT:
+   - Xóa dòng phụ dưới tiêu đề Tổng quan: "An Phong · Cùng con tạo thói quen sử dụng lành mạnh".
+   - Xóa các dòng chú thích nhỏ dưới 3 ô KPI cũ: "Cộng từ các máy đã đồng bộ", "Dùng chung theo trẻ", "Thiết bị của con".
+   - Xóa dòng phụ dưới tiêu đề biểu đồ: "Thời gian theo ngày · Cao nhất 1 phút".
+   - Xóa hoàn toàn 2 dòng chữ ở chân trang (footer) trên TẤT CẢ các trang: "KidSafe · Quy tắc rõ ràng, đồng hành nhẹ nhàng." và "Chỉ ghi ứng dụng, miền tối thiểu và thời lượng.".
+
+4. THIẾT KẾ LẠI 3 Ô CHỈ SỐ (KPI CARDS) Ở ĐẦU TRANG TỔNG QUAN:
+   Chia làm 3 thẻ (Card) bo góc (rounded-2xl), nền sáng, đổ bóng nhẹ, có chiều cao bằng nhau:
+   - Ô thứ 1 (Thời gian dùng máy hôm nay):
+     + Hàng tiêu đề gồm icon Đồng hồ (Clock SVG) nằm trong khung bo góc nhạt + chữ "Thời gian dùng máy hôm nay".
+     + Hàng số liệu gộp chung Đã dùng / Hạn mức: Hiển thị số đã dùng thật to, đậm (ví dụ: "1g 45p" hoặc "0p") và hạn mức nhỏ hơn, màu nhạt hơn ở ngay bên cạnh (ví dụ: "/ 2g" hoặc "/ 120p").
+     + Phía dưới là 1 thanh tiến trình (progress bar) bo tròn hiển thị phần trăm thời gian đã dùng, tự động đổi màu theo mức độ: Xanh lá (dưới 50%) -> Vàng (50%-75%) -> Cam (75%-90%) -> Đỏ (trên 90%).
+   - Ô thứ 2 (Thời gian giải trí còn lại):
+     + Hàng tiêu đề gồm icon Tay cầm chơi game (Gamepad SVG) nằm trong khung bo góc nhạt + chữ "Giải trí còn lại hôm nay".
+     + Hàng số liệu hiển thị thời gian giải trí còn lại trên tổng hạn mức giải trí (ví dụ: "15p / 60p").
+     + Phía dưới là thanh tiến trình (progress bar) tương ứng (màu vàng cam/xanh tùy mức còn lại).
+   - Ô thứ 3 (Yêu cầu chờ duyệt):
+     + Hàng tiêu đề gồm icon Chuông thông báo (Bell SVG) + chữ "Yêu cầu đang chờ duyệt".
+     + Hàng số liệu hiển thị số lượng yêu cầu đang chờ duyệt bằng chữ số lớn, in đậm (ví dụ: "1" hoặc "0").
+     + Phía dưới: Tạo một nút bấm bo tròn (rounded-lg / pill button, nền xanh rêu nhạt hoặc viền mảnh) ghi "Xem yêu cầu →" điều hướng trực tiếp sang trang "Yêu cầu từ con".
+
+5. BỔ SUNG THANH LỆNH KHẨN CẤP (Quick Actions):
+   - Đặt một cụm nút điều khiển nhanh gọn gàng (Khóa máy ngay, Mở khóa, +15 phút) ngay trên trang Tổng quan để phụ huynh bấm tức thời qua WebSocket.
+
+6. ĐIỀU CHỈNH Ô "CÙNG CON GIỮ CÂN BẰNG" (Cột bên phải):
+   - Bỏ đoạn văn bản giải thích dài dòng ("Nhắc con lưu bài trước khi hết giờ...").
+   - Thay bằng hiển thị thống kê "Khung giờ dùng nhiều nhất" (ví dụ: hiển thị khung giờ cao điểm trong tuần/ngày như "19:30 – 21:00" kèm tổng số phút hoặc trạng thái lịch hiện tại).
+   - Phía dưới: Thay dòng link chữ thường bằng một nút bấm bo tròn (cùng kiểu dáng với nút "Xem yêu cầu →" ở Ô KPI số 3) ghi "Điều chỉnh lịch của con →" điều hướng sang trang "Thời gian & lịch".
+
+7. ĐIỀU CHỈNH Ô "HOẠT ĐỘNG ĐƯỢC GHI NHẬN" (Cột bên phải phía dưới):
+   - Căn chỉnh lại khoảng cách (padding / space-y) và đường kẻ phân cách giữa các dòng thống kê cho đều đặn, cân đối.
+   - Xóa dòng link "Xem yêu cầu →" ở cuối thẻ (do đã có nút trên ô KPI số 3).
+   - Thay vào đó, hiển thị 3 dòng thống kê cân đối gồm:
+     1) "Lượt bị chặn tuần này" (số lượng)
+     2) "Xin thêm giờ" (số lượng)
+     3) "Thiết bị đang kết nối" (hiển thị dạng "0 / 0" hoặc số máy online/tổng số máy của trẻ).
