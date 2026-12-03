@@ -1,8 +1,10 @@
 # Một máy tính chạy KidSafe — hướng dẫn từng bước
 
+Nếu VirtualBox đã có máy ảo **KidSafe-Child01**, làm theo [hướng dẫn chạy KidSafe bằng một máy](../README.md). Nếu cần tạo máy ảo mới, bắt đầu ở phần B bên dưới. Các phần C–D dành cho người cài từ mã nguồn.
+
 Bạn có thể làm hai chặng: (A) mở web phụ huynh để làm quen; (B) tạo Windows máy ảo để thử khóa/chặn thật. Chỉ có chặng B mới kiểm chứng agent Windows. Windows thật bên ngoài cửa sổ máy ảo gọi là **máy chính/host**; Windows trong cửa sổ gọi là **máy ảo/guest**.
 
-Máy hiện tại trước đó kiểm được khoảng 16 GB RAM, CPU Core Ultra 7 và ổD còn khoảng 302 GB. Đề xuất bắt đầu một VM 4 GB RAM, 2 CPU và đĩa 80 GB. Đây là phân bổ khởi đầu, không phải đo hiệu năng. Chưa cài/tạo VM trong lượt hướng dẫn này.
+Nếu tạo VM mới, có thể bắt đầu với 4 GB RAM, 2 CPU và ổ ảo 80 GB cấp phát động. Chọn nơi lưu theo dung lượng còn trống thực tế trên host.
 
 ## A. Mở web trên máy chính
 
@@ -10,7 +12,7 @@ Máy hiện tại trước đó kiểm được khoảng 16 GB RAM, CPU Core Ult
 2. Dán từng khối lệnh rồi nhấn Enter. Nếu hỏi execution policy, đọc và xác nhận cho cửa sổ hiện tại.
 
 ```powershell
-Set-Location 'D:\DoAN MMT'
+# Mở PowerShell tại thư mục chứa Start-KidSafe.ps1
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 .\Start-KidSafe.ps1 -RuntimeDirectory '.runtime\vm' -CertificateHosts '10.0.2.2' -Bind '127.0.0.1' -Port 8446
 ```
@@ -20,7 +22,7 @@ Nếu server8446 đã chạy từ lượt Codex chuẩn bị, không chạy thê
 3. Mở PowerShell **thứ hai**, dán:
 
 ```powershell
-Set-Location 'D:\DoAN MMT'
+# Mở PowerShell thứ hai ở cùng thư mục dự án
 Import-Certificate -FilePath '.runtime\vm\tls\ca.crt' -CertStoreLocation 'Cert:\CurrentUser\Root'
 $login = Get-Content -Raw '.runtime\vm\lab.json' | ConvertFrom-Json
 $login.demo_username
@@ -56,10 +58,11 @@ Nếu VM báo lỗi ảo hóa/TPM/không khởi động, giữ nguyên thông b�
 
 ## C. Đưa source và CA công khai vào máy ảo
 
-Codex chuẩn bị thư mục **D:\DoAN MMT\.runtime\vm\transfer** gồm KidSafe-source.zip, ca.crt và server-public.json. Nếu cần cập nhật sau này, trên host:
+Nếu dùng đường cài từ mã nguồn, trên host tạo gói và thư mục trao đổi từ gốc repo:
 
 ```powershell
-Set-Location 'D:\DoAN MMT'
+.\.venv\Scripts\python.exe -m scripts.package_release --output releases/KidSafe-source.zip
+.\.venv\Scripts\python.exe -m scripts.verify_release releases/KidSafe-source.zip
 .\.venv\Scripts\python.exe -m scripts.export_public_config --config '.runtime\vm\lab.json'
 New-Item -ItemType Directory -Force '.runtime\vm\transfer' | Out-Null
 Copy-Item -LiteralPath 'releases\KidSafe-source.zip' -Destination '.runtime\vm\transfer\KidSafe-source.zip'
@@ -115,7 +118,7 @@ $code = Read-Host 'Nhap ma ghep 8 ky tu tu web tren may chinh'
 Nếu script của ZIP bị chặn do tải Internet, chỉ bỏ chặn các file của gói KidSafe có nguồn đã kiểm: `Get-ChildItem -LiteralPath . -Recurse -Filter *.ps1 | Unblock-File` khi đang ở đúng C:\KidSafe-source. Không đổi execution policy toàn máy. Nếu installer báo lỗi thì dừng để chẩn đoán, không lặp ghi đè/xóaProgramData.
 
 5. Cài xong Sign out admin **trong guest**, đăng nhập kidsafe-child. KidSafe phải có icon trong taskbar/vùng icon ẩn. Host web parent phải thấy thiết bị kết nối, version nhận đúng. Không có icon thì không coi enforcement đã chạy.
-6. Muốn con dùng web, parent tạo tài khoản web của con trong trang thiết bị. Trong guest con mở **https://10.0.2.2:8446/login** bằng tài khoản web đó. Tài khoảnweb khác tài khoản Windows kidsafe-child.
+6. Trong phiên Windows của con, bấm icon KidSafe để mở **Hôm nay của em**, xem hoạt động hoặc xin giờ. Việc ghép đôi đã xác định hồ sơ con.
 
 ## E. Thử từng việc và dừng đúng cách
 
