@@ -161,7 +161,7 @@
     },15000);
   }
   const stamp = (s) => s ? new Date(typeof s === 'number' ? s*1000 : s).toLocaleString('vi-VN') : 'Chưa kết nối';
-  const categories = {education:'Giáo dục',entertainment:'Giải trí',social:'Mạng xã hội',games:'Trò chơi',age_inappropriate:'Không phù hợp lứa tuổi',unclassified:'Chưa phân loại'};
+  const categories = {education:'Giáo dục',entertainment:'Giải trí',social:'Mạng xã hội',games:'Trò chơi',age_inappropriate:'Không phù hợp lứa tuổi (nội dung người lớn)',shopping:'Mua sắm',unclassified:'Chưa phân loại'};
   const titles = {lock:'Khóa ngay',unlock:'Mở khóa tạm thời',add_time:'Cộng 15 phút',reduce_budget:'Đổi phần chia offline',delete_data:'Xóa dữ liệu'};
   function commandTitle(type, seconds=900) {
     return type==='add_time' ? 'Cộng '+minutes(seconds) : titles[type]||type;
@@ -605,7 +605,7 @@
     }
   }
   const webSymbols = {education:'graduate',entertainment:'video',social:'social',games:'gamepad',
-    age_inappropriate:'shield',unclassified:'globe',safesearch:'search'};
+    age_inappropriate:'shield',shopping:'folder',unclassified:'globe',safesearch:'search'};
   const domainInputError = 'Chỉ nhập tên miền (ví dụ: facebook.com), không nhập đường dẫn.';
 
   function webSwitch(key, name, enabled) {

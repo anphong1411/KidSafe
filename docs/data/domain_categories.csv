@@ -148,30 +148,30 @@ disney.com,entertainment,false,provisional_manual,Sample category; parent can ov
 nickelodeon.net,entertainment,false,provisional_manual,Sample category; parent can override
 cartoonnetwork.com,entertainment,false,provisional_manual,Sample category; parent can override
 boomerang.com,entertainment,false,provisional_manual,Sample category; parent can override
-facebook.com,social,true,provisional_manual,Sample category; parent can override
-instagram.com,social,true,provisional_manual,Sample category; parent can override
-tiktok.com,social,true,provisional_manual,Sample category; parent can override
-snapchat.com,social,true,provisional_manual,Sample category; parent can override
-x.com,social,true,provisional_manual,Sample category; parent can override
-twitter.com,social,true,provisional_manual,Sample category; parent can override
-threads.net,social,true,provisional_manual,Sample category; parent can override
-threads.com,social,true,provisional_manual,Sample category; parent can override
-reddit.com,social,true,provisional_manual,Sample category; parent can override
-discord.com,social,true,provisional_manual,Sample category; parent can override
-discord.gg,social,true,provisional_manual,Sample category; parent can override
-pinterest.com,social,true,provisional_manual,Sample category; parent can override
-tumblr.com,social,true,provisional_manual,Sample category; parent can override
-linkedin.com,social,true,provisional_manual,Sample category; parent can override
-mastodon.social,social,true,provisional_manual,Sample category; parent can override
-bsky.app,social,true,provisional_manual,Sample category; parent can override
-zalo.me,social,true,provisional_manual,Sample category; parent can override
-messenger.com,social,true,provisional_manual,Sample category; parent can override
-whatsapp.com,social,true,provisional_manual,Sample category; parent can override
-telegram.org,social,true,provisional_manual,Sample category; parent can override
-signal.org,social,true,provisional_manual,Sample category; parent can override
-viber.com,social,true,provisional_manual,Sample category; parent can override
-wechat.com,social,true,provisional_manual,Sample category; parent can override
-line.me,social,true,provisional_manual,Sample category; parent can override
+facebook.com,social,false,provisional_manual,Sample category; parent can override
+instagram.com,social,false,provisional_manual,Sample category; parent can override
+tiktok.com,social,false,provisional_manual,Sample category; parent can override
+snapchat.com,social,false,provisional_manual,Sample category; parent can override
+x.com,social,false,provisional_manual,Sample category; parent can override
+twitter.com,social,false,provisional_manual,Sample category; parent can override
+threads.net,social,false,provisional_manual,Sample category; parent can override
+threads.com,social,false,provisional_manual,Sample category; parent can override
+reddit.com,social,false,provisional_manual,Sample category; parent can override
+discord.com,social,false,provisional_manual,Sample category; parent can override
+discord.gg,social,false,provisional_manual,Sample category; parent can override
+pinterest.com,social,false,provisional_manual,Sample category; parent can override
+tumblr.com,social,false,provisional_manual,Sample category; parent can override
+linkedin.com,social,false,provisional_manual,Sample category; parent can override
+mastodon.social,social,false,provisional_manual,Sample category; parent can override
+bsky.app,social,false,provisional_manual,Sample category; parent can override
+zalo.me,social,false,provisional_manual,Sample category; parent can override
+messenger.com,social,false,provisional_manual,Sample category; parent can override
+whatsapp.com,social,false,provisional_manual,Sample category; parent can override
+telegram.org,social,false,provisional_manual,Sample category; parent can override
+signal.org,social,false,provisional_manual,Sample category; parent can override
+viber.com,social,false,provisional_manual,Sample category; parent can override
+wechat.com,social,false,provisional_manual,Sample category; parent can override
+line.me,social,false,provisional_manual,Sample category; parent can override
 roblox.com,games,false,provisional_manual,Sample category; parent can override
 minecraft.net,games,false,provisional_manual,Sample category; parent can override
 chess.com,games,false,provisional_manual,Sample category; parent can override
@@ -197,16 +197,17 @@ playvalorant.com,games,false,provisional_manual,Sample category; parent can over
 supercell.com,games,false,provisional_manual,Sample category; parent can override
 brawlstars.com,games,false,provisional_manual,Sample category; parent can override
 clashofclans.com,games,false,provisional_manual,Sample category; parent can override
-amazon.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-ebay.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-shopee.vn,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-lazada.vn,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-tiki.vn,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-aliexpress.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-alibaba.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-temu.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-etsy.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
-taobao.com,age_inappropriate,true,provisional_manual,Unsupervised purchasing
+adult-category.example,age_inappropriate,true,provisional_manual,Sample category; parent can override
+amazon.com,shopping,false,provisional_manual,Unsupervised purchasing
+ebay.com,shopping,false,provisional_manual,Unsupervised purchasing
+shopee.vn,shopping,false,provisional_manual,Unsupervised purchasing
+lazada.vn,shopping,false,provisional_manual,Unsupervised purchasing
+tiki.vn,shopping,false,provisional_manual,Unsupervised purchasing
+aliexpress.com,shopping,false,provisional_manual,Unsupervised purchasing
+alibaba.com,shopping,false,provisional_manual,Unsupervised purchasing
+temu.com,shopping,false,provisional_manual,Unsupervised purchasing
+etsy.com,shopping,false,provisional_manual,Unsupervised purchasing
+taobao.com,shopping,false,provisional_manual,Unsupervised purchasing
 github.com,unclassified,false,provisional_manual,Sample category; parent can override
 gitlab.com,unclassified,false,provisional_manual,Sample category; parent can override
 bitbucket.org,unclassified,false,provisional_manual,Sample category; parent can override

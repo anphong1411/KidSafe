@@ -188,3 +188,7 @@ Ghi cả code, test, thiết kế, nội dung báo cáo, biểu đồ và hỗ t
 Bàn giao demo LAN 2026-11-20. Codex kiểm tra 158 test đạt, 31 thao tác trình duyệt đạt và smoke test cửa sổ native đạt với dữ liệu mẫu. Đối chiếu SHA-256 bộ cài. Bổ sung hướng dẫn docs/DEMO_HAI_MAY.md và sửa launcher hiển thị địa chỉ bind, đánh dấu dependency sau khi cài thành công. Nghiệm thu service, DNS và khóa máy trên máy con thật vẫn cần thực hiện.
 
 2026-11-29: Codex hỗ trợ đọc lại DoAn01, giải thích kiến thức mạng và soạn nội dung trình bày/demo trong chat; đối chiếu source, yêu cầu, hồ sơ và chạy 158 test đạt (91.62s), evidence pytest-presentation-2026-11-29.xml. Không tạo số đo native, capture hoặc đóng góp thành viên; giới hạn nghiệm thu được ghi trong PROJECT_STATE.
+
+## Bộ lọc website 1.2.0
+
+Codex tách Mua sắm khỏi nhóm nội dung người lớn (R-F2-04/09), cập nhật policy, dashboard và agent 1.2.0. Hồ sơ cũ từng bật nhóm này giữ chặn mua sắm. Kiểm tra DNS qua resolver bằng miền minh họa chính thức của Cloudflare cho kết quả 0.0.0.0 với Families và IP công khai với DNS thường. Còn chờ nghiệm thu qua adapter Windows trong VM.

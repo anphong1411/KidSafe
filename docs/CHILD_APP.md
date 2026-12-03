@@ -27,4 +27,4 @@ Trong **Hôm nay của em**, con xem được thời gian còn trên máy này, 
 
 Hai lệnh chỉ mở UI với dữ liệu mẫu; nút gửi bị tắt trong preview. Không có service, lease, khóa máy, kết thúc tiến trình hoặc đổi DNS. Công cụ chụp chỉ dùng `PrintWindow` của chính cửa sổ mẫu, không chụp desktop.
 
-Bộ cài Windows 1.1.1 đã có giao diện phản hồi, lịch sử và Python đi kèm. Dùng máy ảo Windows mới để thử cả luồng. Nếu máy con đã cài bản cũ, cần gỡ bản cũ đúng quy trình trước khi cài lại và ghép đôi. Cài đặt service, hiển thị thông báo thật trong tài khoản Windows thường và áp dụng hạn mức cần được nghiệm thu trên máy con.
+Bộ cài Windows 1.2.0 đã có giao diện phản hồi, lịch sử và Python đi kèm. Dùng máy ảo Windows mới để thử cả luồng. Nếu máy con đã cài bản cũ, cần gỡ bản cũ đúng quy trình trước khi cài lại và ghép đôi. Cài đặt service, hiển thị thông báo thật trong tài khoản Windows thường và áp dụng hạn mức cần được nghiệm thu trên máy con.

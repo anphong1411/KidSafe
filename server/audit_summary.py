@@ -2,7 +2,7 @@
 
 CATEGORIES = {
     "education": "Giáo dục", "entertainment": "Giải trí", "social": "Mạng xã hội",
-    "games": "Trò chơi", "age_inappropriate": "Không phù hợp lứa tuổi", "unclassified": "Chưa phân loại",
+    "games": "Trò chơi", "age_inappropriate": "Nội dung người lớn", "shopping": "Mua sắm", "unclassified": "Chưa phân loại",
 }
 GROUPS = {
     "study": "Học tập", "games": "Trò chơi", "video": "Xem video & Giải trí",

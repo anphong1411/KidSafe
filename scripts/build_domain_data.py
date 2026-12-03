@@ -44,7 +44,8 @@ GROUPS = {
     itch.io store.steampowered.com epicgames.com gog.com ea.com ubisoft.com
     nintendo.com playstation.com xbox.com riotgames.com leagueoflegends.com
     playvalorant.com supercell.com brawlstars.com clashofclans.com''',
-    'age_inappropriate': '''amazon.com ebay.com shopee.vn lazada.vn tiki.vn
+    'age_inappropriate': 'adult-category.example',
+    'shopping': '''amazon.com ebay.com shopee.vn lazada.vn tiki.vn
     aliexpress.com alibaba.com temu.com etsy.com taobao.com''',
     'unclassified': '''github.com gitlab.com bitbucket.org stackoverflow.com
     superuser.com serverfault.com developer.mozilla.org w3.org ietf.org
@@ -66,9 +67,9 @@ def build(root=Path('docs/data')):
                 raise ValueError(f'Duplicate {domain}')
             seen.add(domain)
             rows.append({'domain': domain, 'category': category,
-                         'default_block_6_11': str(category in {'social', 'age_inappropriate'}).lower(),
+                         'default_block_6_11': str(category == 'age_inappropriate').lower(),
                          'review_status': 'provisional_manual',
-                         'rationale': 'Unsupervised purchasing' if category == 'age_inappropriate' else 'Sample category; parent can override'})
+                         'rationale': 'Unsupervised purchasing' if category == 'shopping' else 'Sample category; parent can override'})
     with (root / 'domain_categories.csv').open('w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()

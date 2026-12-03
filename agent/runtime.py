@@ -213,7 +213,8 @@ class Runtime:
         return None
 
     def dns_start(self):
-        resolver = Resolver(self.policy['blocked_domains'], tuple(self.config['upstream']),
+        upstream = ('1.1.1.3', 53) if 'age_inappropriate' in self.policy.get('blocked_categories', []) else tuple(self.config['upstream'])
+        resolver = Resolver(self.policy['blocked_domains'], upstream,
                             safesearch=self.policy['safesearch'],
                             block_doh=self.config.get('block_doh', False),
                             on_query=lambda domain, blocked: self.event('blocked_domain' if blocked else 'domain_query', domain))

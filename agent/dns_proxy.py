@@ -102,12 +102,21 @@ class Resolver:
         reply.header.ra = 1
         blocked = any(matches(name, rule) for rule in self.blocked) or self.block_doh and any(matches(name, rule) for rule in DOH_ENDPOINTS)
         subject = event_domain(name)
-        if subject:
-            self.on_query(subject, bool(blocked))
+        def record(blocked):
+            if subject:
+                self.on_query(subject, blocked)
+
+        def filtered_answer(response):
+            return self.upstream == ('1.1.1.3', 53) and any(
+                rr.rtype in (QTYPE.A, QTYPE.AAAA) and str(rr.rdata) in ('0.0.0.0', '::')
+                for rr in response.rr)
+
         if blocked:
+            record(True)
             reply.header.rcode = RCODE.NXDOMAIN
             return reply.pack()
         if self.safesearch and name in SAFESEARCH and query.q.qtype in (64, 65):
+            record(False)
             # Endpoint hints must not bypass the restricted CNAME on A/AAAA.
             return reply.pack()
         key = (name, query.q.qtype, query.q.qclass, tcp)
@@ -120,6 +129,7 @@ class Resolver:
                 for rr in (*result.rr, *result.auth, *result.ar):
                     rr.ttl = max(0, rr.ttl - int(now - cached[1]))
                 self.cache.move_to_end(key)
+                record(filtered_answer(result))
                 return result.pack()
             self.cache.pop(key, None)
         try:
@@ -136,6 +146,7 @@ class Resolver:
                 result = DNSRecord.parse(self.upstream_query(data, tcp))
                 if result.header.id != query.header.id or result.questions != query.questions:
                     raise ValueError("Mismatched upstream response")
+            record(filtered_answer(result))
             ttl = min([300] + [rr.ttl for rr in (*result.rr, *result.auth)]) if result.rr or result.auth else 0
             if ttl > 0:
                 with self.lock:
@@ -144,6 +155,7 @@ class Resolver:
                         self.cache.popitem(last=False)
             return result.pack()
         except (OSError, ValueError, ConnectionError):
+            record(False)
             reply.header.rcode = RCODE.SERVFAIL
             return reply.pack()
 

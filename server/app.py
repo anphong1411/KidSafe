@@ -82,6 +82,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 db.add(Audit(id=uid(), child_id=child.id, actor='system', ts=stamp(), action=action,
                              ip=crypto.encrypt('unknown'), old=crypto.encrypt(json.dumps(old, ensure_ascii=False)),
                              new=crypto.encrypt(json.dumps(upgraded, ensure_ascii=False))))
+        if db.execute(text("INSERT OR IGNORE INTO schema_versions(version) VALUES (4)")).rowcount:
+            for child in db.scalars(select(Child).where(Child.deleted == False)):
+                old = json.loads(child.policy)
+                categories = old.get('blocked_categories', ['age_inappropriate'])
+                if 'age_inappropriate' in categories and 'shopping' not in categories:
+                    updated = {**old, 'blocked_categories': [*categories, 'shopping']}
+                    child.policy = json.dumps(updated, ensure_ascii=False)
+                    child.version += 1
+                    db.add(Audit(id=uid(), child_id=child.id, actor='system', ts=stamp(), action='upgrade_web_categories',
+                                 ip=crypto.encrypt('unknown'), old=crypto.encrypt(json.dumps(old)),
+                                 new=crypto.encrypt(child.policy)))
     rate_windows = defaultdict(deque)
     sockets: dict[str, WebSocket] = {}
     category_path = Path(__file__).resolve().parents[1] / "docs" / "data" / "domain_categories.csv"

@@ -57,7 +57,7 @@ class AppRule(Strict):
 
 AppGroupKey = Literal["study", "games", "video", "social", "blocked"]
 GroupSeconds = dict[AppGroupKey, Annotated[int, Field(ge=0, le=86400)]]
-DomainCategory = Literal["education", "entertainment", "social", "games", "age_inappropriate", "unclassified"]
+DomainCategory = Literal["education", "entertainment", "social", "games", "age_inappropriate", "shopping", "unclassified"]
 
 
 class AppGroupWindow(Strict):

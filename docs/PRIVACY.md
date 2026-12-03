@@ -92,3 +92,7 @@ Gói source không có dữ liệu runtime hoặc credentials. `scripts/package_
 - **Lưu đâu, bao lâu?** Server mạng nhà/lab và bộ nhớ chờ máy em. Hoạt động tối đa 90 ngày. Bố mẹ có thể xóa sớm; máy mất mạng phải kết nối và xác nhận trước khi nói đã xóa xong.
 - **Mất mạng thì sao?** Giữ lịch và phần giờ đã chia, kể cả sau 3 ngày; không tự thêm giờ. Chuyển phần giờ cần máy trả xác nhận và có hiệu lực ngày sau để tránh cấp trùng.
 - **Mở khóa khác cộng giờ thế nào?** Mở khóa tối đa 15 phút dù ngoài lịch/hết quota; giờ ngoại lệ ghi riêng, hết hạn về quy tắc cũ. Khóa ngay hủy ngoại lệ. Cộng 15 tăng quỹ chung và giữ lịch. App/website đang chặn vẫn chặn. Gần hết giờ có lời nhắc lưu bài và nút xin thêm giờ.
+
+## Bộ lọc website 1.2.0
+
+Khi bật lọc nội dung người lớn, agent 1.2.0 chuyển truy vấn DNS cần phân giải tới Cloudflare Families. Nhà cung cấp nhận tên miền truy vấn và IP kết nối, đồng thời lọc cả miền độc hại. Khi tắt, agent dùng DNS upstream đã cấu hình. [Thông tin dịch vụ](https://developers.cloudflare.com/1.1.1.1/setup/#1111-for-families)

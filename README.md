@@ -139,3 +139,7 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 | Trình duyệt cảnh báo chứng chỉ | Mở đúng URL mà launcher in ra và nhập CA từ đúng thư mục `.runtime\lan` hoặc `.runtime\vm` cho tài khoản Windows đang dùng trình duyệt. |
 | Bộ cài báo không kết nối được máy chủ | Giữ máy chủ đang chạy. Với LAN, kiểm IPv4, mạng Private và quy tắc cổng 8444. Với VM, kiểm NAT và đường về `10.0.2.2:8446`. Tải lại tệp kết nối từ dashboard của đúng máy chủ. |
 | Trang tải báo thiếu bộ cài Windows | Đặt `KidSafe-Setup-x64.exe` của bản phát hành vào thư mục `releases` trên máy chủ rồi tải lại trang. Nếu cần tự dựng bộ cài từ mã nguồn, xem [hướng dẫn đóng gói Windows](docs/WINDOWS_SETUP.md#tạo-lại-bộ-cài). |
+
+## Bộ lọc website 1.2.0
+
+Trong **Lọc website**, bật riêng **Mua sắm** và **Không phù hợp lứa tuổi (nội dung người lớn)**. Cần agent Windows 1.2.0 để lọc nội dung người lớn bằng Cloudflare Families. Hồ sơ mới bật lọc người lớn, tắt chặn mua sắm.

@@ -227,3 +227,7 @@ Bàn giao demo LAN 2026-11-20. Codex kiểm tra 158 test đạt, 31 thao tác tr
 Có 234 dòng phân loại thuộc 6 nhóm, vẫn provisional_manual; không thay phép thử 50 miền/20 giáo dục. Chưa thấy docs/BaoCao.docx, docs/BaoCaoKyThuatMang.pdf, demo/video.mp4 tại các đường dẫn nộp. Chưa có bằng chứng mới về Windows child-lab, M1 capture, M3 bypass, M4 30 mẫu, M5 phục hồi hoặc M6 đo thời gian thực. Không kết luận đồ án đã đủ nghiệm thu.
 
 Cần đồng bộ tài liệu cũ: README, ONE_PC_SETUP, REPORT_PLAN còn nhắc mở khóa 15 phút; quy tắc hiện tại D038 và code server/app.py là tới nửa đêm theo múi giờ hồ sơ hoặc Khóa ngay. D050 dùng native tray cho trẻ, không bắt buộc tài khoản web trẻ. Rà soát này không sửa mã sản phẩm hoặc giao diện, không chạy lại browser/native; bằng chứng UI 31 thao tác và native smoke là từ bàn giao 2026-11-20.
+
+## Bộ lọc website 1.2.0
+
+Codex tách Mua sắm khỏi nhóm nội dung người lớn (R-F2-04/09), cập nhật policy, dashboard và agent 1.2.0. Hồ sơ cũ từng bật nhóm này giữ chặn mua sắm. Kiểm tra DNS qua resolver bằng miền minh họa chính thức của Cloudflare cho kết quả 0.0.0.0 với Families và IP công khai với DNS thường. Còn chờ nghiệm thu qua adapter Windows trong VM.

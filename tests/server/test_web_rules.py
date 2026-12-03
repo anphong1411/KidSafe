@@ -5,6 +5,23 @@ from agent.dns_proxy import matches
 from test_backend import auth, child, enroll, lab
 
 
+def test_adult_content_and_shopping_can_be_selected_independently(lab):
+    _, client = lab
+    cid = child(client)
+    device, _ = enroll(client, cid)
+    def policy():
+        return client.get("/api/device/policy", headers=auth(device)).json()["payload"]
+    initial = policy()
+    assert "age_inappropriate" in initial["blocked_categories"]
+    assert "shopee.vn" not in initial["blocked_domains"]
+    for category, enabled in (("shopping", True), ("age_inappropriate", False)):
+        client.patch(f"/api/children/{cid}/web", json={
+            "action": "category", "category": category, "enabled": enabled}).raise_for_status()
+    updated = policy()
+    assert "age_inappropriate" not in updated["blocked_categories"]
+    assert "shopee.vn" in updated["blocked_domains"]
+
+
 @pytest.mark.parametrize(("host", "expected"), [
     ("WWW.YouTube.COM.", "youtube.com"),
     ("store.example.co.uk", "example.co.uk"),

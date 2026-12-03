@@ -99,4 +99,4 @@ def test_upgrade_old_account_database_without_losing_credentials(tmp_path):
         assert client.post('/api/auth/login', json={'username': 'existing', 'password': 'old-password-2026'}).status_code == 200
         assert client.get('/api/auth/me').json()['name'] == 'existing'
     with app.state.database.session() as db:
-        assert db.execute(text('SELECT MAX(version) FROM schema_versions')).scalar() == 3
+        assert db.execute(text('SELECT MAX(version) FROM schema_versions')).scalar() == 4
