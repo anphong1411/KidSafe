@@ -1,48 +1,103 @@
-# Chạy KidSafe trên một máy tính
+# KidSafe — Hướng dẫn cài đặt và sử dụng
 
-Bạn dùng Windows trên **máy chính** để mở web phụ huynh. Cửa sổ **máy ảo Windows** đóng vai máy của con. Bộ cài ứng dụng của con chỉ chạy bên trong máy ảo.
+KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý ứng dụng và website, duyệt yêu cầu xin thêm giờ và xem hoạt động của con. **Máy quản lý** chạy máy chủ KidSafe và bảng điều khiển web. **Máy của con** chạy ứng dụng KidSafe trong khay hệ thống Windows, cạnh đồng hồ.
 
-## 1. Bật máy chủ trên máy chính
+| Bạn muốn cài thế nào? | Chọn ở bước 2 |
+| --- | --- |
+| Gia đình có hai máy Windows nối cùng Wi-Fi hoặc mạng dây | **A. Hai máy trong mạng LAN**. Một máy chạy máy chủ, máy còn lại dành cho con. |
+| Bạn có một máy tính và muốn dùng cả hai phía | **B. Một máy với Windows VM**. Windows bên ngoài máy ảo chạy máy chủ, Windows bên trong máy ảo đóng vai máy của con. |
 
-Mở thư mục chứa `Start-KidSafe.ps1` trong File Explorer (trên máy này là `M:\KidSafe`). Bấm vào thanh địa chỉ, gõ `powershell` rồi nhấn Enter. Trong cửa sổ vừa mở, chạy:
+## 1. Chuẩn bị máy quản lý
 
-```powershell
-.\Start-KidSafe.ps1 -RuntimeDirectory '.runtime\vm' -CertificateHosts '10.0.2.2' -Bind '127.0.0.1' -Port 8446
-```
+1. Cài **Python 3.12 x64** trên Windows và bật **Add python.exe to PATH** khi cài. Chuẩn bị kết nối Internet cho lần đầu để tải thư viện.
+2. Tải [mã nguồn KidSafe](https://github.com/anphong1411/KidSafe) bằng **Code → Download ZIP**, rồi giải nén. Nếu dùng Git, chạy `git clone https://github.com/anphong1411/KidSafe.git`.
+3. Trong File Explorer, mở thư mục chứa **Start-KidSafe.ps1**. Bấm thanh địa chỉ, gõ `powershell` rồi nhấn Enter. Các lệnh cho máy quản lý bên dưới đều chạy từ thư mục này. Bộ cài dành cho con nằm tại `releases\KidSafe-Setup-x64.exe`.
 
-Giữ cửa sổ này mở. Khi thấy dòng **Uvicorn running**, chuyển sang bước 2. Nếu đã có cửa sổ KidSafe đang chạy trên cổng 8446 với cùng cấu hình, dùng luôn cửa sổ đó.
+Launcher sẽ tạo môi trường Python, cài thư viện, khởi tạo cơ sở dữ liệu SQLite, chứng chỉ HTTPS và tài khoản demo. Trên **máy của con**, bộ cài Windows 10/11 x64 đã có Python và các thư viện cần dùng.
 
-Trên máy mới, cần Python 3.11 trở lên bản Windows x64 và Internet cho lần chạy đầu. Nếu PowerShell báo chặn script, sau khi xác nhận đúng mã nguồn KidSafe, chạy `Set-ExecutionPolicy -Scope Process RemoteSigned` trong cửa sổ đó rồi chạy lại lệnh trên.
+## 2. Bật máy chủ và mở trang tải
 
-## 2. Mở web phụ huynh trên máy chính
+Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ liệu và cổng riêng. Giữ cửa sổ chạy máy chủ mở trong lúc dùng KidSafe.
 
-Mở thêm **một cửa sổ PowerShell** tại cùng thư mục. Lần đầu, chạy lệnh dưới để trình duyệt tin chứng chỉ do KidSafe vừa tạo trên máy của bạn. Nếu Windows hỏi xác nhận, chọn **Yes**.
+### A. Hai máy trong mạng LAN
 
-```powershell
-Import-Certificate -FilePath '.runtime\vm\tls\ca.crt' -CertStoreLocation 'Cert:\CurrentUser\Root'
-```
-
-1. Mở **[trang tải KidSafe](https://localhost:8446/download)**. Lần cài đầu, tải bộ cài Windows x64 và giữ tệp để chuyển vào máy ảo.
-2. Bấm **Đăng nhập** trên thanh menu. Tài khoản demo là **`parent@kidsafe.local`**. Để xem mật khẩu của riêng máy này, chạy dòng sau trong cửa sổ PowerShell thứ hai:
+1. Kết nối hai máy vào cùng mạng gia đình. Trên máy quản lý, đặt mạng này thành **Private** trong **Settings → Network & internet**. Trong PowerShell, chạy `ipconfig` và tìm **IPv4 Address** của Wi-Fi hoặc Ethernet đang dùng.
+2. Trong cửa sổ PowerShell ở bước 1, chạy hai dòng sau. Khi được hỏi, nhập IPv4 vừa tìm. Đợi đến dòng **Uvicorn running**.
 
    ```powershell
+   $serverIp = Read-Host 'Nhap IPv4 cua may quan ly'
+   .\Start-KidSafe.ps1 -RuntimeDirectory '.runtime\lan' -CertificateHosts $serverIp -Bind $serverIp -Port 8444
+   ```
+
+3. Trên máy quản lý, mở thêm PowerShell bằng **Run as administrator**. Chạy khối sau một lần để máy của con có thể kết nối tới cổng 8444 qua mạng nội bộ.
+
+   ```powershell
+   if (-not (Get-NetFirewallRule -Name 'KidSafe-LAN-8444' -ErrorAction SilentlyContinue)) {
+       New-NetFirewallRule -Name 'KidSafe-LAN-8444' -DisplayName 'KidSafe LAN 8444' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8444 -Profile Private -RemoteAddress LocalSubnet
+   }
+   ```
+
+4. Mở PowerShell **thường** tại thư mục dự án bằng tài khoản Windows dùng trình duyệt. Chạy các dòng dưới để tin chứng chỉ do chính máy chủ vừa tạo và mở trang tải. Nhập cùng IPv4 như trên.
+
+   ```powershell
+   Import-Certificate -FilePath '.runtime\lan\tls\ca.crt' -CertStoreLocation 'Cert:\CurrentUser\Root'
+   $serverIp = Read-Host 'Nhap lai IPv4 cua may quan ly'
+   Start-Process "https://${serverIp}:8444/download"
+   ```
+
+### B. Một máy với Windows VM
+
+1. Trong VirtualBox, chọn máy ảo Windows x64 dành cho con. Trên máy đã chuẩn bị cho dự án, tên VM là **KidSafe-Child01**. Nếu chưa có VM, làm theo [phần tạo máy ảo Windows](docs/ONE_PC_SETUP.md#b-tải-và-tạo-windows-máy-ảo). Dùng **NAT** cho card mạng thứ nhất và bật **Cable Connected**. Với VM mới, khi VM đã tắt hẳn, chạy dòng sau trên máy chính để VM tới được máy chủ qua `10.0.2.2`. Thay tên nếu bạn đặt tên VM khác.
+
+   ```powershell
+   & "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe" modifyvm 'KidSafe-Child01' --nat-localhostreachable1 on
+   ```
+
+2. Trên **máy chính**, mở PowerShell tại thư mục dự án và bật máy chủ. Nếu cửa sổ server KidSafe đã chạy với cùng cấu hình này, dùng lại cửa sổ đó.
+
+   ```powershell
+   .\Start-KidSafe.ps1 -RuntimeDirectory '.runtime\vm' -CertificateHosts '10.0.2.2' -Bind '127.0.0.1' -Port 8446
+   ```
+
+3. Khi thấy **Uvicorn running**, mở PowerShell thứ hai tại cùng thư mục. Lần đầu, nhập CA của lab vào kho chứng chỉ của tài khoản đang dùng trình duyệt. Sau đó mở trang tải.
+
+   ```powershell
+   Import-Certificate -FilePath '.runtime\vm\tls\ca.crt' -CertStoreLocation 'Cert:\CurrentUser\Root'
+   Start-Process 'https://localhost:8446/download'
+   ```
+
+## 3. Đăng nhập phụ huynh và lấy bộ cài
+
+1. Trên **trang tải** đã mở ở bước 2, tải bộ cài Windows x64 rồi bấm **Đăng nhập** trên thanh menu. Bạn có thể chọn **Tạo tài khoản phụ huynh** để dùng tài khoản riêng, hoặc dùng **`parent@kidsafe.local`** để vào tài khoản demo. Mật khẩu demo được tạo riêng khi bật máy chủ lần đầu. Trong PowerShell ở thư mục dự án, chạy **một dòng** đúng với cách bạn đã chọn:
+
+   ```powershell
+   # A. Hai máy trong LAN
+   (Get-Content -Raw '.runtime\lan\lab.json' | ConvertFrom-Json).demo_password
+   # B. Một máy với Windows VM
    (Get-Content -Raw '.runtime\vm\lab.json' | ConvertFrom-Json).demo_password
    ```
 
-3. Sau khi đăng nhập, chọn **Thêm hồ sơ** để tạo hồ sơ con. Mở hồ sơ đó, vào **Thiết bị & ghép đôi → Tải tệp kết nối**. Bạn sẽ có hai tệp cho bước 3: `KidSafe-Setup-x64.exe` và `KidSafe-ket-noi.kidsafe`.
+2. Bấm **Thêm hồ sơ**, nhập tên con. Trong **Thời gian & lịch**, chọn giờ được phép sử dụng và hạn mức phù hợp rồi lưu. Mở **Thiết bị & ghép đôi** của đúng hồ sơ và chọn **Tải tệp kết nối**.
+3. Chuyển **KidSafe-Setup-x64.exe** và **KidSafe-ket-noi.kidsafe** sang máy của con. Với hai máy thật, có thể dùng USB. Với VirtualBox đã cài Guest Additions, đặt hai tệp trong một thư mục riêng trên máy chính, chia sẻ thư mục ở chế độ **Read-only** với tên `KidSafeTransfer`, rồi mở `\\VBOXSVR\KidSafeTransfer` trong VM và chép hai tệp về Downloads. Giữ thư mục `.runtime` trên máy quản lý vì chứa mật khẩu và khóa riêng.
 
-## 3. Cài ứng dụng của con trong máy ảo — chỉ làm lần đầu
+## 4. Cài và ghép đôi ứng dụng của con
 
-1. Trên máy chính, mở **VirtualBox**. Chọn máy ảo có sẵn **KidSafe-Child01**. Nếu đang chuẩn bị từ đầu trên một máy khác, làm theo [phần B của hướng dẫn tạo máy ảo](docs/ONE_PC_SETUP.md#b-tải-và-tạo-windows-máy-ảo).
-2. Đặt **hai tệp vừa tải** vào một thư mục riêng trên máy chính. Trong VirtualBox, chọn **Settings → Shared Folders** của VM, thêm thư mục đó với tên `KidSafeTransfer` và bật **Read-only**. Giữ thư mục `.runtime` trên máy chính vì có mật khẩu và khóa riêng.
-3. Bấm **Start** để mở VM. Đăng nhập Windows bên trong VM bằng tài khoản quản trị. Nếu chưa có tài khoản con, vào **Settings → Accounts → Other users**, tạo tài khoản Windows cục bộ và chọn loại **Standard user**.
-4. Trong File Explorer **bên trong VM**, mở `\\VBOXSVR\KidSafeTransfer` rồi chép hai tệp vào Downloads của VM. Thư mục chia sẻ cần VirtualBox Guest Additions. Nếu chưa cài, chọn **Devices → Insert Guest Additions CD image**, mở đĩa trong VM, chạy `VBoxWindowsAdditions.exe` rồi khởi động lại VM.
-5. Trong VM, chạy **KidSafe-Setup-x64.exe** và chấp thuận quyền quản trị. Chọn tệp `KidSafe-ket-noi.kidsafe`, tài khoản Windows thường của con và card **Ethernet** đang dùng trong VM. Tệp kết nối của cấu hình này đưa VM về máy chủ tại `https://10.0.2.2:8446`.
-6. Trở lại **web phụ huynh trên máy chính**, mở **Thiết bị & ghép đôi** của đúng hồ sơ, xác nhận đồng ý và tạo mã. Nhập mã **8 ký tự** vào cửa sổ cài trong VM trong vòng **10 phút**, rồi bấm **Cài và ghép đôi**.
-7. Khi cài xong, đăng xuất quản trị **trong VM** và đăng nhập bằng tài khoản Windows của con. Bấm biểu tượng KidSafe ở khay hệ thống, cạnh đồng hồ, để mở **Hôm nay của em**. Từ đây phụ huynh dùng web, còn con dùng cửa sổ KidSafe trong VM.
+1. Trên **máy Windows của con** (hoặc **bên trong VM**), đăng nhập bằng tài khoản quản trị. Vào **Settings → Accounts → Other users**. Chuẩn bị một tài khoản cục bộ loại **Standard user** cho con. Nếu vừa tạo, đăng nhập tài khoản đó một lần, đăng xuất rồi quay lại tài khoản quản trị.
+2. Chạy **KidSafe-Setup-x64.exe**, chấp thuận quyền quản trị và chọn **KidSafe-ket-noi.kidsafe**. Chọn đúng tài khoản Windows của con và đúng card mạng đang dùng, thường là Wi-Fi/Ethernet trên máy thật hoặc Ethernet trong VM.
+3. Trên **web phụ huynh**, vào **Thiết bị & ghép đôi** của hồ sơ con, xác nhận đồng ý và tạo mã. Nhập **mã 8 ký tự** vào cửa sổ cài trên máy của con trong **10 phút**, rồi bấm **Cài và ghép đôi**.
+4. Khi cài xong, đăng xuất quản trị và đăng nhập bằng tài khoản Windows của con. Bấm biểu tượng **KidSafe** ở khay hệ thống để mở **Hôm nay của em**. Tại đây con xem giờ còn lại, hoạt động và xin thêm 5/10/15 phút. Phụ huynh mở web để duyệt yêu cầu, đổi lịch hoặc xem báo cáo. [Cách dùng ứng dụng của con](docs/CHILD_APP.md)
 
-## 4. Dừng và mở lại
+## 5. Dừng, mở lại và gỡ cài đặt
 
-**Khi dùng xong**, chọn **Start → Power → Shut down** bên trong VM. Sau đó nhấn **Ctrl+C** ở cửa sổ PowerShell đang chạy máy chủ.
+- **Dừng máy chủ:** nhấn **Ctrl+C** trong cửa sổ PowerShell đang chạy server. Máy của con tiếp tục áp dụng lịch và phần giờ đã đồng bộ khi mất kết nối. Nếu dùng VM và đã dùng xong, tắt Windows bên trong VM bằng **Start → Power → Shut down**.
+- **Mở lại:** chạy lại đúng lệnh ở bước 2A hoặc 2B với cùng thư mục dữ liệu, cổng và địa chỉ máy chủ. Mở trang `/download` trước rồi bấm **Đăng nhập** trên menu. Trên máy của con, đăng nhập tài khoản Windows đã ghép. Tài khoản, hồ sơ và thiết bị được dùng lại.
+- **Gỡ ứng dụng của con:** khi thiết bị còn online, thu hồi đúng thiết bị trên web phụ huynh. Sau đó đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ riêng quy tắc mạng đã tạo bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
 
-**Lần sau**, chạy lại lệnh ở bước 1, mở [trang tải](https://localhost:8446/download) rồi bấm **Đăng nhập** trên menu. Bật **KidSafe-Child01** và đăng nhập Windows bằng tài khoản con. Dùng lại thư mục `.runtime\vm` và máy ảo đã ghép để giữ tài khoản, hồ sơ và thiết bị.
+## Khi gặp lỗi trong lúc cài
+
+| Hiện tượng | Cách xử lý |
+| --- | --- |
+| PowerShell báo script bị chặn | Với ZIP của dự án, chọn **Properties → Unblock** nếu có rồi giải nén lại. Trong PowerShell đang dùng, chạy `Set-ExecutionPolicy -Scope Process RemoteSigned` và chạy lại launcher. |
+| Trình duyệt cảnh báo chứng chỉ | Mở đúng URL mà launcher in ra và nhập CA từ đúng thư mục `.runtime\lan` hoặc `.runtime\vm` cho tài khoản Windows đang dùng trình duyệt. |
+| Bộ cài báo không kết nối được máy chủ | Giữ máy chủ đang chạy. Với LAN, kiểm IPv4, mạng Private và quy tắc cổng 8444. Với VM, kiểm NAT và đường về `10.0.2.2:8446`. Tải lại tệp kết nối từ dashboard của đúng máy chủ. |
+| Trang tải báo thiếu bộ cài Windows | Đặt `KidSafe-Setup-x64.exe` của bản phát hành vào thư mục `releases` trên máy chủ rồi tải lại trang. Nếu cần tự dựng bộ cài từ mã nguồn, xem [hướng dẫn đóng gói Windows](docs/WINDOWS_SETUP.md#tạo-lại-bộ-cài). |
