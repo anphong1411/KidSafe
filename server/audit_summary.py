@@ -120,6 +120,8 @@ def _app_changes(old, new):
 
 
 def summarize_audit(action, old, new):
+    if action == "decline_time_request":
+        return "clock", "Ba mẹ chưa đồng ý cho thêm giờ. " + (new or {}).get("reason", "")
     if action == "command_add_time":
         seconds = (new or {}).get("seconds", 900)
         return "unlock", f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} sử dụng."

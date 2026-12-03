@@ -747,9 +747,18 @@
   }
   function requestsView() {
     const all=new Map();
-    for(const r of [...state.week.requests,...pendingRequests()])all.set(r.device_id+'-'+r.ts,r);
+    for(const r of [...(state.week.request_history || state.week.requests),...pendingRequests()])all.set(r.device_id+'-'+r.ts,r);
     const requests=[...all.values()].sort((a,b)=>b.ts.localeCompare(a.ts));
-    const content=requests.length?requests.map(r=>`<div class="row"><div class="row-name"><h3>Con xin thêm ${r.requested_minutes??15} phút</h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small></div>${r.status==='sent'?'<span class="state">Đã duyệt · Chờ máy xác nhận</span>':r.status==='acknowledged'?'<span class="state online">Máy đã xác nhận</span>':`<button data-command="add_time" data-device="${esc(r.device_id)}" data-request="${esc(r.ts)}">Đồng ý +${r.requested_minutes??15} phút</button>`}</div>`).join(''):empty('Chưa có yêu cầu xin thêm giờ.');
+    const labels={sent:'Đã đồng ý · Chờ máy xác nhận',acknowledged:'Máy đã nhận giờ',declined:'Không đồng ý'};
+    const content=requests.length?requests.map(r=>{
+      const target='data-device="'+esc(r.device_id)+'" data-request="'+esc(r.ts)+'"';
+      const minutes=r.requested_minutes??15;
+      const controls=labels[r.status]
+        ? `<span class="state">${labels[r.status]}</span>${r.reason?`<p>${esc(r.reason)}</p>`:''}`
+        : `<div><label>Lý do (tùy chọn)<select data-decision-reason><option value="">Không kèm lý do</option><option>Đã đến giờ nghỉ.</option><option>Em cần chuẩn bị cho buổi học.</option><option>Để em hoàn thành việc đang làm.</option></select></label>
+          <div class="actions"><button data-command="add_time" ${target}>Đồng ý +${minutes} phút</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
+      return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút</h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small></div><div>${controls}</div></div>`;
+    }).join(''):empty('Chưa có yêu cầu xin thêm giờ.');
     return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${panel('Lệnh đã gửi',state.commands?.length?state.commands.map(c=>row(commandTitle(c.type,c.payload?.seconds),`<span class="state ${c.ack?'online':''}">${c.ack?'Máy đã xác nhận':'Chờ máy xác nhận'}</span>`,stamp(c.created))).join(''):empty('Chưa có lệnh được gửi.'))}</div>`;
   }
   function devicesView() {
@@ -1037,7 +1046,14 @@
     if(!device)throw Error('Hãy chọn một máy chưa bị thu hồi.');
     button.disabled=true;
     const key=button.dataset.request?'request-'+deviceId+'-'+button.dataset.request:crypto.randomUUID();
-    const command=await api(base()+'/commands','POST',{device_id:deviceId,type},{'Idempotency-Key':key.slice(0,128)});
+    const reason=button.closest('.row')?.querySelector('[data-decision-reason]')?.value||'';
+    if(type==='decline'){
+      await api(base()+'/requests/decline','POST',{device_id:deviceId,request_ts:button.dataset.request,reason});
+      notice('Đã lưu phản hồi. Con sẽ nhận khi máy đồng bộ.');
+      await load();
+      return;
+    }
+    const command=await api(base()+'/commands','POST',{device_id:deviceId,type,...(reason?{reason}:{})},{'Idempotency-Key':key.slice(0,128)});
     notice('Đã gửi '+commandTitle(type,command.payload?.seconds).toLowerCase()+' đến '+device.name+'. Đang chờ thiết bị xác nhận.');
     await load();
     if($('#quick-device')){$('#quick-device').value=deviceId;quickTargetStatus();}

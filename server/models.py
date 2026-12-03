@@ -99,6 +99,15 @@ class Command(Base):
     created: Mapped[int] = mapped_column(Integer)
 
 
+class TimeDecision(Base):
+    __tablename__ = "time_decisions"
+    device_id: Mapped[str] = mapped_column(String, primary_key=True)
+    request_ts: Mapped[str] = mapped_column(String, primary_key=True)
+    child_id: Mapped[str] = mapped_column(String, index=True)
+    approved: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(String)
+
+
 class Audit(Base):
     __tablename__ = "audit"
     id: Mapped[str] = mapped_column(String, primary_key=True)

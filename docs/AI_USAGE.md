@@ -1,5 +1,9 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
+## 2026-12-03 · Phản hồi và lịch sử xin thêm giờ
+
+Codex thực hiện luồng duyệt và từ chối, thông báo ở máy con, lịch sử nhiều ngày, kiểm thử và cập nhật hướng dẫn. Đã chạy pytest, kiểm tra thao tác phụ huynh trên Chrome và kiểm tra cửa sổ Win32 với dữ liệu mẫu. Đã đóng gói lại ứng dụng Windows. [Kết quả và phạm vi kiểm chứng](IMPLEMENTATION_LOG.md)
+
 ## D066 — 2026-12-01
 
 Codex phân tích prompt Fernly người dùng cung cấp, đối chiếu DoAn01/R-A05/R-F3, viết stylesheet parent và chỉnh template/chart, dùng Taste/Emil/animate/review-animations để rà soát. Kiểm chứng tự động và ảnh bằng Chrome trên dữ liệu thử riêng; 77 pytest passed. Không thay skill/dependency, không phát sinh bằng chứng native giả. [Báo cáo](evidence/d066-parent-refresh/README.md).

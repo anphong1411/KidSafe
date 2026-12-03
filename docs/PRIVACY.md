@@ -1,5 +1,12 @@
 # Quyền riêng tư và minh bạch dữ liệu KidSafe
 
+## Phản hồi lời xin thêm giờ
+
+| Dữ liệu | Mục đích | Ai xem | Thời hạn |
+| --- | --- | --- | --- |
+| Hồ sơ con, thiết bị, thời điểm lời xin, quyết định đồng ý hoặc từ chối, lý do chọn sẵn nếu có | Ghép đúng phản hồi với lời xin, tránh cộng giờ lặp và cho gia đình xem lại | Người được phép xem báo cáo của con. Trong app Windows, lịch sử lời xin chỉ hiện cho máy đã gửi | Tối đa 90 ngày kể từ lời xin, xóa cùng hồ sơ |
+| Thời điểm của lời xin đã thông báo trên máy con | Giúp tray ghi nhớ phản hồi đã gửi thông báo | Service KidSafe trên máy con | Tối đa 90 ngày, xóa khi agent nhận lệnh xóa dữ liệu |
+
 ## D050 — Giao diện trong app Windows
 
 Service lưu snapshot `child_view` trong SQLite có ACL chỉ SYSTEM/Administrators: tên trẻ, ngày, top10 app/miền, tối đa10 câu audit thân thiện và trạng thái lời xin. Chỉ trả cho PID tray đã xác thực. Bearer/refresh vẫn ở kho service qua DPAPI, không chuyển vào cửa sổ UI. Hoạt động cũ/audit hết90 ngày được dọn cả khi offline, và lệnh xóa trẻ xóa cache này. Tên hồ sơ giữ để nhận diện thiết bị đến khi gỡ/xóa. Metadata `time_request` giữ trạng thái gửi bền vững; sự kiện xin thêm giờ vẫn đúng bảy trường, không ghi loại sự kiện mới. Cửa sổ chỉ đọc dữ liệu, không thu chat/phím/ảnh/URL đầy đủ.

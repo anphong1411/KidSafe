@@ -272,7 +272,17 @@ class Heartbeat(Strict):
     group_used_sec: GroupSeconds | None = None
 
 
+DecisionReason = Literal["", "Đã đến giờ nghỉ.", "Em cần chuẩn bị cho buổi học.", "Để em hoàn thành việc đang làm."]
+
+
+class DeclineRequest(Strict):
+    device_id: str
+    request_ts: str = Field(min_length=1, max_length=64)
+    reason: DecisionReason = ""
+
+
 class CommandInput(Strict):
+    reason: DecisionReason = ""
     device_id: str
     type: Literal["lock", "unlock", "add_time"]
 

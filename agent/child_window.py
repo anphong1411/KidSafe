@@ -22,21 +22,28 @@ def minutes(seconds):
 
 def presentation(data):
     """Pure view model, shared by native rendering and safe unit tests."""
+    from agent.enforcer import timezone_for
+    zone = timezone_for(data.get('timezone', 'Asia/Ho_Chi_Minh'))
     request = data.get('request') or {}
     statuses = {'queued': 'Lời xin thêm giờ đã lưu. Đang chờ gửi tới ba mẹ.',
-                'pending': 'Ba mẹ đã nhận lời xin thêm giờ của em.',
+                'pending': 'Đã gửi yêu cầu. Em chờ ba mẹ trả lời nhé.',
+                'declined': 'Lần này ba mẹ chưa đồng ý cho thêm giờ.',
                 'sent': 'Ba mẹ đã đồng ý. Máy đang nhận thêm thời gian.',
                 'acknowledged': 'Em đã nhận được thời gian ba mẹ cho thêm!'}
     def rows(key, unit):
         return '\r\n\r\n'.join(f"{item['subject']}  ·  {unit(item['value'])}" for item in data.get(key, [])[:10])
     icons = {'lock': '🔒', 'unlock': '🔓', 'clock': '🕒', 'settings': '⚙'}
     def audit_line(item):
-        from agent.enforcer import timezone_for
         try:
-            at = datetime.fromisoformat(item['ts']).astimezone(timezone_for(data.get('timezone', 'Asia/Ho_Chi_Minh'))).strftime('%H:%M %d/%m')
+            at = datetime.fromisoformat(item['ts']).astimezone(zone).strftime('%H:%M %d/%m')
         except (KeyError, ValueError):
             at = ''
         return f"{icons.get(item.get('icon'), '🕒')} {item['message']}" + (f'\r\n     {at}' if at else '')
+    history = []
+    for entry in data.get('request_history', []):
+        at = datetime.fromisoformat(entry['ts']).astimezone(zone).strftime('%H:%M %d/%m')
+        detail = statuses.get(entry['status'], '') + ' ' + entry.get('reason', '')
+        history.append(f"{at} · Xin {entry['requested_minutes']} phút\r\n{detail.strip()}")
     audit = '\r\n\r\n'.join(audit_line(item) for item in data.get('audit', [])[:10])
     return {'title': 'Hôm nay của ' + (data.get('name') or 'em'),
             'remaining': 'Máy đang được mở' if data.get('override_active') else f"Còn {minutes(data['remaining_sec'])} phút" if 'remaining_sec' in data else 'Đang chờ KidSafe…',
@@ -45,6 +52,7 @@ def presentation(data):
             'request': statuses.get(request.get('status'), 'Nếu cần dùng thêm máy, em hãy gửi lời xin tới ba mẹ nhé.'),
             'apps': rows('top_apps', lambda value: f'{minutes(value)} phút') or 'Chưa có ứng dụng nào được ghi nhận hôm nay. 🐾',
             'domains': rows('top_domains', lambda value: f'{value} lượt') or 'Các trang em đã dùng sẽ hiện ở đây. 🌱',
+            'history': '\r\n\r\n'.join(history) or 'Em chưa có lời xin nào.',
             'audit': audit or 'Chưa có thay đổi mới từ ba mẹ. 🌿'}
 
 
@@ -58,6 +66,7 @@ class ChildWindow:
         self.hwnd = None
         self.thread = None
         self.activity = True
+        self.history_tab = False
         self.sending = False
 
     def update(self, data):
@@ -124,6 +133,7 @@ class ChildWindow:
             G.SendMessage(self.controls[102], C.CB_SETCURSEL, 1, 0)
             control(103, 'BUTTON', 'Hoạt động hôm nay', C.WS_TABSTOP)
             control(104, 'BUTTON', 'Thay đổi từ ba mẹ', C.WS_TABSTOP)
+            control(105, 'BUTTON', 'Lịch sử xin giờ', C.WS_TABSTOP)
             for key in (201, 202, 203):
                 control(key, 'EDIT', style=C.ES_MULTILINE | C.ES_READONLY | C.ES_AUTOVSCROLL | C.WS_VSCROLL | C.WS_TABSTOP, background='white')
             self._layout()
@@ -161,8 +171,9 @@ class ChildWindow:
         move(7, 24, 339, 220, 30)
         move(102, 244, 335, 110, 160)
         move(101, 378, 331, max(160, w - 402), 46)
-        move(103, 24, 439, (w - 60) // 2, 42)
-        move(104, 36 + (w - 60) // 2, 439, (w - 60) // 2, 42)
+        tab_width = (w - 72) // 3
+        for index, key in enumerate((103, 104, 105)):
+            move(key, 24 + index * (tab_width + 12), 439, tab_width, 42)
         move(8, 24, 499, (w - 72) // 2, 30)
         move(9, 48 + (w - 72) // 2, 499, (w - 72) // 2, 30)
         move(201, 36, 543, (w - 96) // 2, h - 575)
@@ -174,7 +185,7 @@ class ChildWindow:
         G, C = self.G, self.C
         for key in (9, 201, 202): G.ShowWindow(self.controls[key], C.SW_SHOW if self.activity else C.SW_HIDE)
         G.ShowWindow(self.controls[203], C.SW_HIDE if self.activity else C.SW_SHOW)
-        G.SetWindowText(self.controls[8], 'Hôm nay em đã dùng gì?' if self.activity else 'Những thay đổi liên quan đến em')
+        G.SetWindowText(self.controls[8], 'Hôm nay em đã dùng gì?' if self.activity else ('Lịch sử xin thêm giờ' if self.history_tab else 'Những thay đổi liên quan đến em'))
         G.InvalidateRect(self.hwnd, None, False)
 
     def _refresh(self):
@@ -182,7 +193,7 @@ class ChildWindow:
         with self.lock: data = dict(self.data)
         view = presentation(data)
         values = {1: view['title'], 2: view['connection'], 3: 'Thời gian trên máy này hôm nay', 4: view['remaining'], 5: view['entertainment'],
-                  6: view['request'], 7: 'Em muốn xin thêm:', 9: 'Các trang em đã dùng', 201: view['apps'], 202: view['domains'], 203: view['audit']}
+                  6: view['request'], 7: 'Em muốn xin thêm:', 9: 'Các trang em đã dùng', 201: view['apps'], 202: view['domains'], 203: view['history'] if self.history_tab else view['audit']}
         for key, value in values.items():
             if self.G.GetWindowText(self.controls[key]) != value: self.G.SetWindowText(self.controls[key], value)
         self.G.EnableWindow(self.controls[101], not self.sending and not self.preview)
@@ -226,7 +237,11 @@ class ChildWindow:
         if message == C.WM_COMMAND:
             key = wparam & 0xffff
             if key == 101: self._send()
-            elif key in (103, 104): self.activity = key == 103; self._tabs()
+            elif key in (103, 104, 105):
+                self.activity = key == 103
+                self.history_tab = key == 105
+                self._tabs()
+                self._refresh()
             return 0
         if message == 0x8001: self._refresh(); return 0
         if message == 0x8002:

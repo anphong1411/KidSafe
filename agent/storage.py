@@ -124,11 +124,17 @@ class Store:
             db.execute("DELETE FROM events WHERE created<?", (cutoff,))
             db.execute("DELETE FROM security_audit WHERE ts<?", (cutoff,))
             cutoff_day = datetime.fromtimestamp(cutoff, timezone.utc).date().isoformat()
+            cutoff_ts = datetime.fromtimestamp(cutoff, timezone.utc).isoformat()
+            seen = self.get('shown_decisions', [])
+            if seen:
+                self.write(db, 'shown_decisions', [ts for ts in seen if ts >= cutoff_ts])
             view = self.get('child_view')
             if view:
                 if view.get('day', '') < cutoff_day:
                     view = {'name': view.get('name', ''), 'audit': view.get('audit', [])}
                 view['audit'] = [item for item in view.get('audit', []) if item.get('ts', '') >= datetime.fromtimestamp(cutoff, timezone.utc).isoformat()]
+                if 'request_history' in view:
+                    view['request_history'] = [item for item in view['request_history'] if item['ts'] >= cutoff_ts]
                 if (view.get('last_request') or {}).get('ts', '') < datetime.fromtimestamp(cutoff, timezone.utc).isoformat():
                     view.pop('last_request', None)
                 self.write(db, 'child_view', view)

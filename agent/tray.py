@@ -69,6 +69,7 @@ def run(config_path):
         previous_reason = None
         explanation = None
         explanation_ack = None
+        decision_ack = None
         previous_notice_windows = set()
         failures = 0
         opened = False
@@ -84,7 +85,7 @@ def run(config_path):
                 foreground_pid = win32process.GetWindowThreadProcessId(foreground_window)[1] if foreground_window else 0
                 locked = session_locked()
                 try:
-                    response = request("/lease", {"icon_visible": bool(tray.visible), "idle_seconds": idle_seconds(), "locked": locked, "foreground_pid": foreground_pid, "explanation_ack": explanation_ack})
+                    response = request("/lease", {"icon_visible": bool(tray.visible), "idle_seconds": idle_seconds(), "locked": locked, "foreground_pid": foreground_pid, "explanation_ack": explanation_ack, "decision_notice_ack": decision_ack})
                     failures = 0
                 except OSError:
                     child_window.update({})
@@ -94,7 +95,16 @@ def run(config_path):
                     stop.wait(1)
                     continue
                 reason = response.get("reason")
-                child_window.update(response.get('child_view', {}))
+                child_view = response.get('child_view', {})
+                child_window.update(child_view)
+                decision = child_view.get('decision_notice')
+                if decision and decision['ts'] != decision_ack:
+                    outcome = 'đã đồng ý' if decision['status'] != 'declined' else 'chưa đồng ý'
+                    message = f"Ba mẹ {outcome} cho em thêm {decision['requested_minutes']} phút."
+                    tray.notify((message + ' ' + decision.get('reason', '')).strip(), 'KidSafe')
+                    decision_ack = decision['ts']
+                elif not decision:
+                    decision_ack = None
                 if not opened:
                     open_child(tray, None)
                     opened = True

@@ -123,6 +123,13 @@ class Runtime:
             self.foreground_pid = foreground
             self.tray_pid = payload['pid']
             self.explanation_ack = payload.get('explanation_ack')
+            shown = payload.get('decision_notice_ack')
+            if isinstance(shown, str):
+                history = self.store.get('child_view', {}).get('request_history', [])
+                if any(item['ts'] == shown and item['status'] != 'pending' for item in history):
+                    seen = self.store.get('shown_decisions', [])
+                    if shown not in seen:
+                        self.store.put('shown_decisions', [*seen, shown])
             self.engine.visible()
 
     def status(self):
@@ -138,6 +145,10 @@ class Runtime:
         day = self.engine.current_day().date().isoformat()
         normal, _ = self.engine.usage()
         cached = self.store.get('child_view', {})
+        history = cached.get('request_history', [])
+        seen = set(self.store.get('shown_decisions', []))
+        notice = next((item for item in reversed(history)
+                       if item['status'] in ('sent', 'acknowledged', 'declined') and item['ts'] not in seen), None)
         if cached.get('day') != day:
             cached = {'name': cached.get('name', ''), 'top_apps': [], 'top_domains': [], 'audit': cached.get('audit', [])}
         peer = self.store.get('entertainment_peer_usage', {})
@@ -145,13 +156,14 @@ class Runtime:
         requested = self.store.get('time_request')
         if requested and requested.get('day') != day:
             requested = None
-        server_request = cached.get('last_request')
+        server_request = next((item for item in history if requested and item['ts'] == requested['ts']),
+                              cached.get('last_request'))
         if requested and server_request and server_request.get('ts') == requested['ts']:
             requested = {**requested, 'status': server_request['status']}
         return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, int(self.engine.budget() - normal)),
                 'budget_sec': int(self.engine.budget()), 'entertainment_quota_sec': self.policy.get('entertainment_quota_sec', 0),
                 'entertainment_remaining_sec': max(0, int(self.policy.get('entertainment_quota_sec', 0) - entertainment_used)),
-                'reason': self.engine.reason(), 'request': requested,
+                'reason': self.engine.reason(), 'request': requested, 'request_history': history, 'decision_notice': notice,
                 'override_active': self.store.get('override_until', 0) > self.engine.trusted and self.engine.reason() is None,
                 'offline': self.engine.trusted - self.store.get('child_view_synced', 0) > 75}
 
@@ -160,7 +172,7 @@ class Runtime:
             raise ValueError('Choose 5, 10 or 15 minutes')
         with self.guard:
             current = self.child_view().get('request')
-            if current and current['status'] != 'acknowledged' and self.engine.trusted - current['created'] < 600:
+            if current and current['status'] not in ('acknowledged', 'declined') and self.engine.trusted - current['created'] < 600:
                 return {'queued': False, 'pending': True}
             ts = datetime.fromtimestamp(self.engine.trusted, timezone.utc).isoformat()
             metadata = {'ts': ts, 'day': self.engine.current_day().date().isoformat(),

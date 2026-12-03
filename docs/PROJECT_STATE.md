@@ -1,5 +1,9 @@
 # Trạng thái dự án và điểm tiếp tục
 
+## 2026-12-03 · Phản hồi lời xin thêm giờ
+
+Web phụ huynh hỗ trợ đồng ý hoặc từ chối kèm lý do chọn sẵn. App Windows 1.1.0 nhận phản hồi sau khi đồng bộ và hiển thị lịch sử theo máy qua nhiều ngày. Đã kiểm tra hai nút trên Chrome, cửa sổ Windows bằng dữ liệu mẫu và 160 ca pytest. Bước nghiệm thu còn lại là ghép đôi một Windows VM, ngắt/kết nối mạng và quan sát thông báo ở tài khoản con cùng số phút thực nhận. [Hướng dẫn sử dụng](CHILD_APP.md)
+
 ## Bản bàn giao cho nhóm qua Git
 
 Đã chuẩn bị nhánh `codex/kidsafe-handoff` với mã nguồn, dependency khóa phiên bản và bộ cài Windows. Launcher và địa chỉ gốc đưa người dùng đến trang tải trước. Đã chạy từ checkout mới, kiểm giao diện bằng Chrome, tải đúng SHA-256 và đạt 158 ca pytest. [Cách nhận và chạy](GIT_HANDOFF.md) · [Bằng chứng](evidence/git-handoff/README.md)

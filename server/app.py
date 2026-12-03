@@ -25,9 +25,9 @@ from sqlalchemy.exc import IntegrityError
 from .config import Settings
 from .audit_summary import summarize_audit
 from .database import Database
-from .models import Account, Audit, Batch, Child, Command, Device, DeviceToken, Enrollment, Session, Transfer
+from .models import Account, Audit, Batch, Child, Command, Device, DeviceToken, Enrollment, Session, TimeDecision, Transfer
 from .schemas import AllocationInput, ChildAccountInput, ChildInput, CommandInput, Consent, Enroll, EventBatch, Heartbeat, Login, MoreTimeRequest, PolicyInput, Refresh, TransferInput, domain
-from .schemas import ChildPasswordInput, DOMAIN_INPUT_ERROR, Register, WebRuleChange, website_domain
+from .schemas import ChildPasswordInput, DeclineRequest, DOMAIN_INPUT_ERROR, Register, WebRuleChange, website_domain
 from .security import Crypto, canonical, digest, password_hash, password_verify, secret
 
 
@@ -91,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cutoff = stamp(now() - 90 * 86400)
         with database.session() as db:
             db.execute(text("DELETE FROM events WHERE ts < :cutoff"), {"cutoff": cutoff})
+            db.execute(delete(TimeDecision).where(TimeDecision.request_ts < cutoff))
             db.execute(delete(Batch).where(Batch.created < now() - 90 * 86400))
             db.execute(delete(Audit).where(Audit.ts < cutoff))
             db.execute(delete(Session).where(Session.expires < now()))
@@ -642,6 +643,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(409, "Concurrent batch retry; retry request")
         return {"accepted": len(value), "duplicate": False}
 
+    def request_minutes(db, child_id, device_id, ts):
+        seconds = db.execute(text("""SELECT duration_sec FROM events WHERE child_id=:child
+            AND device_id=:device AND type='unlock_request' AND ts=:ts ORDER BY rowid DESC LIMIT 1"""),
+            {"child": child_id, "device": device_id, "ts": ts}).scalar_one_or_none()
+        if seconds is None:
+            raise HTTPException(404, "Yêu cầu xin thêm giờ không còn tồn tại.")
+        return seconds if seconds in (300, 600, 900) else 900
+
+    @app.post("/api/children/{child_id}/requests/decline")
+    def decline_request(child_id: str, body: DeclineRequest, request: Request, actor=Depends(parent), db=Depends(db_session)):
+        owned(db, actor, child_id, True)
+        device = db.get(Device, body.device_id)
+        if not device or device.revoked or device.child_id != child_id:
+            raise HTTPException(404, "Device not found")
+        request_minutes(db, child_id, device.id, body.request_ts)
+        previous = db.get(TimeDecision, (device.id, body.request_ts))
+        if previous and not previous.approved and previous.reason == body.reason:
+            return {"status": "declined"}
+        legacy_key = f":request-{device.id}-{body.request_ts}"
+        if previous or db.scalar(select(Command.id).where(Command.device_id == device.id,
+                                                          Command.key.endswith(legacy_key, autoescape=True))):
+            raise HTTPException(409, "Yêu cầu đã có phản hồi.")
+        db.add(TimeDecision(device_id=device.id, request_ts=body.request_ts, child_id=child_id,
+                            approved=False, reason=body.reason))
+        audit(db, request, actor, child_id, "decline_time_request", old={"status": "pending"},
+              new={"status": "declined", **body.model_dump()})
+        return {"status": "declined"}
+
     @app.post("/api/children/{child_id}/commands", status_code=201)
     async def command(child_id: str, body: CommandInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
         child = owned(db, actor, child_id, True)
@@ -656,6 +685,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if approval and not key.startswith(approval_prefix):
             raise HTTPException(409, "Yêu cầu xin thêm giờ không thuộc thiết bị này.")
         approval_ts = key.removeprefix(approval_prefix) if approval else None
+        decision = db.get(TimeDecision, (device.id, approval_ts)) if approval else None
+        if decision and (not decision.approved or decision.reason != body.reason):
+            raise HTTPException(409, "Yêu cầu đã có phản hồi.")
         previous = db.scalar(select(Command).where(Command.device_id == device.id,
                                                     Command.key.endswith(f":{key}", autoescape=True))) if approval else None
         key = f"{actor.id}:{key}"
@@ -684,16 +716,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else:
                 seconds = 900
                 if approval_ts is not None:
-                    requested = db.execute(text("""SELECT duration_sec FROM events
-                        WHERE child_id=:child AND device_id=:device AND type='unlock_request' AND ts=:ts
-                        ORDER BY rowid DESC LIMIT 1"""),
-                        {"child": child.id, "device": device.id, "ts": approval_ts}).scalar_one_or_none()
-                    if requested is None:
-                        raise HTTPException(404, "Yêu cầu xin thêm giờ không còn tồn tại.")
-                    seconds = requested if requested in (300, 600, 900) else 900
+                    seconds = request_minutes(db, child.id, device.id, approval_ts)
+                    db.add(TimeDecision(device_id=device.id, request_ts=approval_ts, child_id=child.id,
+                                        approved=True, reason=body.reason))
                 extras = {"seconds": seconds, "day": local.date().isoformat()}
         row = make_command(db, device, body.type, key, issued=issued, **extras)
-        audit(db, request, actor, child_id, f"command_{body.type}", new=json.loads(row.payload))
+        details = json.loads(row.payload)
+        if approval:
+            details.update(request_ts=approval_ts, reason=body.reason)
+        audit(db, request, actor, child_id, f"command_{body.type}", new=details)
         db.commit()
         await push(device.id)
         return crypto.envelope(json.loads(row.payload))
@@ -851,6 +882,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         child = owned(db, actor, child_id, True)
         child.deleted, child.name_enc, child.policy = True, crypto.encrypt("Deleted"), "{}"
         db.execute(text("DELETE FROM events WHERE child_id = :id"), {"id": child.id})
+        db.execute(delete(TimeDecision).where(TimeDecision.child_id == child.id))
         db.execute(delete(Audit).where(Audit.child_id == child.id))
         db.execute(delete(Enrollment).where(Enrollment.child_id == child.id))
         devices = db.scalars(select(Device).where(Device.child_id == child.id)).all()
@@ -915,7 +947,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result
 
     @app.get("/api/children/{child_id}/reports")
-    def reports(child_id: str, days: int = 7, actor=Depends(account), db=Depends(db_session)):
+    def reports(child_id: str, days: int = 7, actor=Depends(account), db=Depends(db_session), history_device: str | None = None):
         child = owned(db, actor, child_id)
         if not 1 <= days <= 90:
             raise HTTPException(422, "days must be 1–90")
@@ -969,14 +1001,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     grants += command["seconds"]
                 else:
                     pending_grants += command["seconds"]
+        for decision in db.scalars(select(TimeDecision).where(TimeDecision.child_id == child_id)):
+            key = f"{decision.device_id}-{decision.request_ts}"
+            responses.setdefault(key, {"status": "sent" if decision.approved else "declined"})["reason"] = decision.reason
         for item in requests:
             item.update(responses.get(f"{item['device_id']}-{item['ts']}", {"status": "pending"}))
         # Outstanding requests must not disappear just because they are older
         # than the selected chart period. Retention still bounds stored events.
         outstanding = []
+        history = []
         for item in db.execute(text("SELECT ts, device_id, subject, duration_sec FROM events WHERE child_id=:child AND type='unlock_request' ORDER BY ts DESC"), {"child": child_id}).mappings():
-            if f"{item['device_id']}-{item['ts']}" not in responses:
-                outstanding.append({**request_row(**item), "status": "pending"})
+            result = responses.get(f"{item['device_id']}-{item['ts']}", {"status": "pending"})
+            entry = {**request_row(**item), **result}
+            if result["status"] == "pending":
+                outstanding.append(entry)
+            if len(history) < 100 and (history_device is None or item['device_id'] == history_device):
+                history.append(entry)
         entertainment_today = entertainment.get(today_key, 0)
         return {"days": days, "through_date": today_key, "daily_seconds": dict(daily), "exception_seconds": dict(exceptions), "total_seconds": sum(daily.values()),
                 "entertainment_daily_seconds": dict(entertainment), "app_group_today_seconds": dict(group_today),
@@ -986,7 +1026,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "normal_seconds": sum(daily.values()) - sum(exceptions.values()), "extra_granted_seconds": grants, "pending_extra_seconds": pending_grants,
                 "top_apps": top(apps), "top_domains": top(domains), "blocked_count": sum(e.type in ("blocked_app", "blocked_domain") for e in events),
                 "requests": requests[-100:], "request_count": len(requests),
-                "pending_request_count": len(outstanding), "pending_requests": outstanding[:100]}
+                "request_history": history, "pending_request_count": len(outstanding), "pending_requests": outstanding[:100]}
 
     @app.get('/api/device/child-view')
     def device_child_view(device=Depends(device_auth), db=Depends(db_session)):
@@ -995,12 +1035,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not child or child.deleted:
             raise HTTPException(410, 'Child data deleted')
         viewer = SimpleNamespace(role='child-view', child_id=child.id)
-        report = reports(child.id, 1, viewer, db)
-        own_requests = [item for item in report['requests'] if item['device_id'] == device.id]
+        report = reports(child.id, 1, viewer, db, history_device=device.id)
+        history = [{key: item[key] for key in ('ts', 'status', 'requested_minutes', 'reason') if key in item}
+                   for item in report['request_history']]
         return {'name': crypto.decrypt(child.name_enc), 'day': report['through_date'],
                 'top_apps': report['top_apps'], 'top_domains': report['top_domains'],
                 'audit': recent_audits(child.id, viewer, db),
-                'last_request': {key: own_requests[-1][key] for key in ('ts', 'status', 'requested_minutes')} if own_requests else None,
+                'request_history': history, 'last_request': history[0] if history else None,
                 'updated_at': stamp()}
 
     @app.get("/api/children/{child_id}/reports.csv")

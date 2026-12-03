@@ -43,3 +43,42 @@ def test_native_requested_minutes_reach_parent_and_ack_returns_to_app(lab):
     command_id = command.json()['payload']['id']
     assert parent.post(f'/api/device/commands/{command_id}/ack',json={},headers=auth(device)).status_code == 200
     assert parent.get('/api/device/child-view',headers=auth(device)).json()['last_request']['status'] == 'acknowledged'
+
+
+def test_decline_is_final_scoped_and_visible_after_reconnection(lab):
+    from datetime import datetime, timedelta, timezone
+    app, parent = lab
+    cid = child(parent)
+    device, _ = enroll(parent, cid)
+    peer, _ = enroll(parent, cid)
+    earlier = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    old = event(device, type='unlock_request', subject='more_time', duration_sec=600, ts=earlier)
+    latest = event(device, type='unlock_request', subject='more_time', duration_sec=300)
+    parent.post('/api/device/events', json={'events':[old, latest]},
+                headers={**auth(device), 'Idempotency-Key':'two-native-requests'}).raise_for_status()
+    route = f'/api/children/{cid}'
+    body = {'device_id':device['device_id'], 'request_ts':earlier, 'reason':'Đã đến giờ nghỉ.'}
+    assert parent.post(route+'/requests/decline', json={**body,'device_id':peer['device_id']}).status_code == 404
+    other_child = parent.post('/api/children', json={'name':'Other'}).json()['id']
+    assert parent.post(f'/api/children/{other_child}/requests/decline', json=body).status_code == 404
+    for _ in range(2):
+        parent.post(route+'/requests/decline', json=body).raise_for_status()
+    grant = {'device_id':device['device_id'],'type':'add_time'}
+    key = {'Idempotency-Key':f"request-{device['device_id']}-{earlier}"}
+    assert parent.post(route+'/commands', json=grant, headers=key).status_code == 409
+    report = parent.get(route+'/reports').json()
+    assert report['pending_request_count'] == 1 and report['pending_extra_seconds'] == 0
+    history = parent.get('/api/device/child-view',headers=auth(device)).json()['request_history']
+    assert [row['status'] for row in history] == ['pending','declined']
+    assert history[1]['reason'] == body['reason']
+    assert not parent.get('/api/device/child-view',headers=auth(peer)).json()['request_history']
+    key = {'Idempotency-Key':f"request-{device['device_id']}-{latest['ts']}"}
+    approved = {**grant,'reason':'Để em hoàn thành việc đang làm.'}
+    for _ in range(2):
+        parent.post(route+'/commands', json=approved, headers=key).raise_for_status()
+    assert parent.post(route+'/requests/decline',json={**body,'request_ts':latest['ts']}).status_code == 409
+    assert parent.get(route+'/reports').json()['pending_extra_seconds'] == 300
+    parent.delete(route).raise_for_status()
+    from server.models import TimeDecision
+    with app.state.database.session() as db:
+        assert not db.scalars(select(TimeDecision)).all()

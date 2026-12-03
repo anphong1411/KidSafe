@@ -1,5 +1,11 @@
 # Nhật ký triển khai thực tế
 
+## 2026-12-03 · Xử lý và xem lại lời xin thêm giờ
+
+Đối chiếu R-F3-01/03/04/05 và R-F4-04. `server/app.py` lưu quyết định theo thiết bị và lời xin, xử lý gửi lại và ghi audit. `dashboard/static/app.js` cho chọn kết quả và lý do. `agent/runtime.py`, `agent/tray.py` và `agent/child_window.py` đồng bộ, ghi nhận thông báo và hiển thị lịch sử. Cập nhật trình tạo chứng chỉ lab với định danh khóa CA và khóa cấp chứng chỉ để Python 3.13 xác thực TLS. Cấu hình TLS cũ cần dùng chứng chỉ tương thích khi ghép với bộ cài mới.
+
+Đạt 160 ca pytest. Trên Chrome với hồ sơ và dữ liệu thử riêng, mỗi nút phản hồi gửi đúng lý do đến API thiết bị và giảm số lời xin đang chờ. Kiểm tra cửa sổ Win32 bằng dữ liệu mẫu đã mở được tab lịch sử và đọc lý do từ chối. Bộ cài x64 1.1.0 đã dựng và kiểm SHA-256. Hiển thị thông báo Windows và áp dụng giờ trên máy con đã cài service còn chờ nghiệm thu trong VM.
+
 ## D066 — 2026-12-01: parent workspace refresh
 
 Theo prompt Fernly đính kèm, sửa parent.html, thêm parent.css và cập nhật overview chart trong app.js. R-A05/R-F3-02/04/06; source hash DoAn01 không đổi. Giữ stack, quyền và tám mục. 66 lượt responsive, 31 browser interaction, contrast/focus/reduced-motion đạt; 77 pytest passed. [Chi tiết](evidence/d066-parent-refresh/README.md).

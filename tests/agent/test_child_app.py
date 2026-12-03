@@ -55,6 +55,21 @@ def test_native_local_quota_and_entertainment_are_real_counters(store, policy):
     assert app.child_view()['top_apps'] == []
 
 
+def test_decision_notification_is_durable_and_history_available_offline(store, policy):
+    app, _ = runtime(store, policy)
+    app.request_time(10)
+    request = store.get('time_request')
+    decision = {'ts':request['ts'], 'status':'declined','reason':'Đã đến giờ nghỉ.', 'requested_minutes':10}
+    store.put('child_view', {'day':request['day'],'request_history':[decision]})
+    assert app.child_view()['decision_notice'] == decision
+    app.lease({'pid':1,'foreground_pid':0,'idle_seconds':0,'locked':False,'decision_notice_ack':request['ts']})
+    assert app.child_view()['decision_notice'] is None
+    restored, _ = runtime(store, policy)
+    view = restored.child_view()
+    assert view['decision_notice'] is None and view['offline']
+    assert decision['reason'] in presentation(view)['history']
+
+
 def test_native_ipc_minutes_stay_behind_peer_authentication():
     received=[]
     ipc=TrayIPC('x'*40,lambda:{},lambda value:None,lambda m:received.append(m) or {'queued':True},port=0,verify_peer=lambda payload,address:payload.get('pid')==123)

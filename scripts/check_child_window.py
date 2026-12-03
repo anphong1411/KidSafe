@@ -17,6 +17,8 @@ out.mkdir(parents=True, exist_ok=True)
 window = ChildWindow(lambda minutes: {}, preview=True)
 window.update({'name':'An','remaining_sec':4200,'budget_sec':7200,
                'entertainment_remaining_sec':1500,'entertainment_quota_sec':2700,
+               'request_history':[{'ts':'2026-11-07T01:00:00+00:00','requested_minutes':5,
+                                   'status':'declined','reason':'Đã đến giờ nghỉ.'}],
                'offline':False,'top_apps':[{'subject':'notepad.exe','value':1200}],
                'top_domains':[{'subject':'example.com','value':3}],
                'audit':[{'icon':'unlock','message':'Ba mẹ đã mở khóa máy.','ts':'2026-11-07T01:00:00+00:00'}]})
@@ -48,6 +50,9 @@ try:
     assert G.IsWindowVisible(window.controls[203]) and not G.IsWindowVisible(window.controls[201])
     assert 'Ba mẹ đã mở khóa' in G.GetWindowText(window.controls[203])
     capture('child-audit.png')
+    G.SendMessage(window.hwnd,0x111,105,0)
+    assert 'Đã đến giờ nghỉ.' in G.GetWindowText(window.controls[203])
+    capture('child-requests.png')
     G.SendMessage(window.hwnd,0x111,103,0)
     G.SetWindowPos(window.hwnd,0,0,0,740,700,0x16);time.sleep(.2)
     _,_,width,height=G.GetClientRect(window.hwnd)
