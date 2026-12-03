@@ -128,7 +128,7 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 ## 6. Dừng, mở lại và gỡ cài đặt
 
 - **Dừng máy chủ:** nhấn **Ctrl+C** trong cửa sổ PowerShell đang chạy server. Máy của con tiếp tục áp dụng lịch và phần giờ đã đồng bộ khi mất kết nối. Nếu dùng VM và đã dùng xong, tắt Windows bên trong VM bằng **Start → Power → Shut down**.
-- **Mở lại:** mở PowerShell tại thư mục KidSafe. Chạy lại khối lệnh của cách Python đã chọn ở bước 2 để đặt `$kidSafePython` cho cửa sổ mới. Với cách 2, lệnh dùng lại Python đã tải. Sau đó bật máy chủ theo bước 3A hoặc 3B với cùng cấu hình, mở trang `/download` rồi bấm **Đăng nhập**. Trên máy của con, đăng nhập tài khoản Windows đã ghép.
+- **Mở lại:** mở PowerShell tại thư mục KidSafe. Chạy lại khối lệnh 3A(cho 2 máy) hoặc 3B(cho 1 máy) ở bước 2, sau đó mở trang `/download` rồi bấm **Đăng nhập**. Trên máy của con, đăng nhập tài khoản Windows đã ghép.
 - **Gỡ ứng dụng của con:** khi thiết bị còn online, thu hồi đúng thiết bị trên web phụ huynh. Sau đó đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ riêng quy tắc mạng đã tạo bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
 
 ## Khi gặp lỗi trong lúc cài
