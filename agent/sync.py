@@ -56,12 +56,16 @@ class DeviceSync:
         encrypted = protect_secret(json.dumps(self.credentials).encode())
         self.store.put("credentials_dpapi", base64.b64encode(encrypted).decode())
 
+    def refresh_policy(self, current_version):
+        envelope = self.call("GET", "/api/device/policy")
+        if envelope["payload"]["version"] != current_version:
+            policy = install_policy(self.store, envelope, self.public_key, self.credentials["device_id"])
+            self.incoming.put(("policy", policy), timeout=2)
+
     def heartbeat(self, snapshot):
         response = self.call("POST", "/api/device/heartbeat", snapshot)
         if not response.get("deletion_pending") and response.get("policy_version") != snapshot["policy_version"]:
-            envelope = self.call("GET", "/api/device/policy")
-            install_policy(self.store, envelope, self.public_key, self.credentials["device_id"])
-            self.incoming.put(("policy", envelope["payload"]), timeout=2)
+            self.refresh_policy(snapshot["policy_version"])
         if response.get("server_time"):
             self.incoming.put(("time", datetime.fromisoformat(response["server_time"].replace("Z", "+00:00")).timestamp()), timeout=2)
         peer_seconds = response.get("entertainment_other_sec")

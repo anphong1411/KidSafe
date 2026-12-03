@@ -1,5 +1,7 @@
 # Trạng thái dự án và điểm tiếp tục
 
+**Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
+
 ## 2026-12-03 · Phản hồi lời xin thêm giờ
 
 Web phụ huynh hỗ trợ đồng ý hoặc từ chối kèm lý do chọn sẵn. App Windows 1.1.0 nhận phản hồi sau khi đồng bộ và hiển thị lịch sử theo máy qua nhiều ngày. Đã kiểm tra hai nút trên Chrome, cửa sổ Windows bằng dữ liệu mẫu và 160 ca pytest. Bước nghiệm thu còn lại là ghép đôi một Windows VM, ngắt/kết nối mạng và quan sát thông báo ở tài khoản con cùng số phút thực nhận. [Hướng dẫn sử dụng](CHILD_APP.md)

@@ -1,5 +1,7 @@
 # Nhật ký triển khai thực tế
 
+**Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
+
 ## 2026-12-03 · Xử lý và xem lại lời xin thêm giờ
 
 Đối chiếu R-F3-01/03/04/05 và R-F4-04. `server/app.py` lưu quyết định theo thiết bị và lời xin, xử lý gửi lại và ghi audit. `dashboard/static/app.js` cho chọn kết quả và lý do. `agent/runtime.py`, `agent/tray.py` và `agent/child_window.py` đồng bộ, ghi nhận thông báo và hiển thị lịch sử. Cập nhật trình tạo chứng chỉ lab với định danh khóa CA và khóa cấp chứng chỉ để Python 3.13 xác thực TLS. Cấu hình TLS cũ cần dùng chứng chỉ tương thích khi ghép với bộ cài mới.

@@ -1,5 +1,7 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
+**Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
+
 ## 2026-12-03 · Phản hồi và lịch sử xin thêm giờ
 
 Codex thực hiện luồng duyệt và từ chối, thông báo ở máy con, lịch sử nhiều ngày, kiểm thử và cập nhật hướng dẫn. Đã chạy pytest, kiểm tra thao tác phụ huynh trên Chrome và kiểm tra cửa sổ Win32 với dữ liệu mẫu. Đã đóng gói lại ứng dụng Windows. [Kết quả và phạm vi kiểm chứng](IMPLEMENTATION_LOG.md)

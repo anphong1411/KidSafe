@@ -120,3 +120,31 @@ def test_native_cache_retention_runs_when_server_is_offline(store, policy):
     app.sync.heartbeat = offline
     app.network()
     assert store.get('child_view') == {'name':'An','audit':[]}
+
+
+def test_heartbeat_cadence_excludes_network_work(store, policy, monkeypatch):
+    app, _ = runtime(store, policy)
+    elapsed = 0
+    beats, checks = [], []
+
+    class StopAfterThreeBeats(threading.Event):
+        def wait(self, timeout):
+            nonlocal elapsed
+            elapsed += timeout
+            if len(beats) == 3:
+                self.set()
+
+    def send(snapshot):
+        nonlocal elapsed
+        beats.append(elapsed)
+        elapsed += 4
+
+    monkeypatch.setattr('agent.runtime.time.monotonic', lambda: elapsed)
+    app.stop = StopAfterThreeBeats()
+    app.heartbeat = lambda: {}
+    app.sync.heartbeat = send
+    app.sync.refresh_policy = lambda version: checks.append(elapsed)
+    app.sync.call = lambda *args: {}
+    app.network()
+    assert beats == [0, 60, 120]
+    assert checks == [30, 90]

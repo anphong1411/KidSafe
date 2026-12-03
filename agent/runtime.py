@@ -263,9 +263,15 @@ class Runtime:
             raise RuntimeError('Could not restore all child-lab network settings; snapshots retained') from errors[0]
 
     def network(self):
+        # Alternate heartbeat and policy checks on fixed monotonic deadlines.
+        start = time.monotonic()
+        slot = 0
         while not self.stop.is_set():
             try:
-                self.sync.heartbeat(self.heartbeat())
+                if slot % 2 == 0:
+                    self.sync.heartbeat(self.heartbeat())
+                else:
+                    self.sync.refresh_policy(self.policy['version'])
                 view = self.sync.call('GET', '/api/device/child-view')
                 with self.guard:
                     if self.store.get('deletion_generation') is None:
@@ -281,7 +287,9 @@ class Runtime:
                 self.store.prune(now=self.engine.trusted)
             except Exception:
                 pass
-            self.stop.wait(30)  # bounded below the 60s policy delivery requirement
+            elapsed = time.monotonic() - start
+            slot = max(slot + 1, int(elapsed // 30) + 1)
+            self.stop.wait(slot * 30 - elapsed)
 
     def apps_worker(self):
         try:

@@ -5,7 +5,7 @@
 [Setup]
 AppId=KidSafe.Windows
 AppName=KidSafe
-AppVersion=1.1.0
+AppVersion=1.1.1
 AppPublisher=KidSafe
 DefaultDirName={autopf}\KidSafe
 DisableDirPage=yes

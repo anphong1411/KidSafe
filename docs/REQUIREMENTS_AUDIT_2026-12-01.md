@@ -1,5 +1,7 @@
 # Đối chiếu toàn bộ yêu cầu DoAn01 với KidSafe
 
+**Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
+
 Ngày kiểm tra: **2026-12-01**, D065. **Chưa đủ để kết luận đồ án đã hoàn thành hoặc sẵn sàng nộp.** Có kiến trúc và phần lớn mã chức năng; còn thiếu nghiệm thu Windows/mạng, hồ sơ nộp và một số mục mở rộng.
 
 ## Căn cứ và phạm vi

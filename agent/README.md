@@ -8,7 +8,7 @@ D035: `entertainment.py` giữ bộ đếm foreground theo ngày của các tên
 
 Service LocalSystem + tray nhìn thấy trong phiên user trẻ, Python 3.11+ x64. Lõi đã kiểm thử; **chưa nghiệm thu cài service, ACL, tray/logon/logoff, khóa máy và đổi DNS trên máy trẻ riêng**. Không chạy enforcement trên host làm việc để thay nghiệm thu lab.
 
-`runtime.py` nối policy Ed25519, counter monotonic bền vững, heartbeat 30 giây, WebSocket pin TLS trước bearer, queue SQLite WAL, DNS UDP/TCP IPv4/IPv6 và app monitor. Import module không tự thay đổi host.
+`runtime.py` nối policy Ed25519, counter monotonic bền vững, heartbeat định kỳ 60 giây, kiểm tra policy giữa hai nhịp, WebSocket pin TLS trước bearer, queue SQLite WAL, DNS UDP/TCP IPv4/IPv6 và app monitor. Import module không tự thay đổi host.
 
 ## Cài trên máy trẻ lab
 
