@@ -154,7 +154,7 @@
   }
   function scheduleRefresh() {
     clearTimeout(timer);
-    const delay=['devices','quick-control','requests'].includes(document.body.dataset.view)?5000:15000;
+    const delay=['overview','devices','quick-control','requests'].includes(document.body.dataset.view)?5000:15000;
     timer=setTimeout(()=>{
       if(document.hidden||$('#modal')?.open) scheduleRefresh();
       else if(document.body.dataset.view==='apps') refreshGroupUsage();
@@ -270,7 +270,9 @@
   function overview() {
     const used=state.today.normal_seconds ?? state.today.total_seconds;
     const limit=quota()+(state.today.extra_granted_seconds||0);
-    const pending=state.week.pending_request_count ?? pendingRequests().length;
+    const pendingReq=state.week.pending_request_count ?? pendingRequests().length;
+    const submittedTasks=state.week.submitted_task_count || 0;
+    const pending=pendingReq + submittedTasks;
     const devices=state.devices.filter(d=>!d.revoked);
     const child=esc(document.body.dataset.child);
     const extra=state.today.exception_seconds?.[dayKey()]||0;
@@ -283,7 +285,7 @@
     return `${pauseBanner?`<div class="stack">${pauseBanner}</div>`:''}<div class="metrics">
       <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('clock')}</div><h2>Thời gian dùng máy hôm nay</h2></div><div class="metric-value"><strong>${shortTime(used)}</strong><span>/ ${shortTime(limit)}</span></div>${extra?`<p class="metric-note">Giờ ngoại lệ: ${shortTime(extra)}, ghi riêng.</p>`:''}${state.today.pending_extra_seconds?`<p class="metric-note">+${shortTime(state.today.pending_extra_seconds)} đang chờ máy nhận.</p>`:''}<div class="metric-bottom">${quotaProgress(used,limit)}</div></section>
       <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('gamepad')}</div><h2>Giải trí còn lại hôm nay</h2></div><div class="metric-value"><strong>${awaitingReports?'—':Math.floor(entertainment.remaining_sec/60)+'p'}</strong><span>/ ${Math.floor(entertainment.quota_sec/60)}p</span></div>${missingReports>0?`<p class="metric-note">${awaitingReports?'':'Tạm tính. '}Chờ dữ liệu từ ${missingReports}/${entertainment.devices_count} máy.</p>`:''}<div class="metric-bottom">${awaitingReports?'':entertainmentProgress(entertainment,missingReports>0)}</div></section>
-      <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('bell')}</div><h2>Yêu cầu đang chờ duyệt</h2></div><div class="metric-value"><strong>${pending}</strong></div><div class="metric-bottom"><a class="soft-button" href="/app/requests?child=${child}">Xem yêu cầu →</a></div></section>
+      <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('bell')}</div><h2>Yêu cầu đang chờ duyệt</h2></div><div class="metric-value"><strong>${pending}</strong></div>${submittedTasks?`<p class="metric-note">Gồm ${submittedTasks} nhiệm vụ con báo xong.</p>`:''}<div class="metric-bottom"><a class="soft-button" href="/app/requests?child=${child}">Xem yêu cầu →</a></div></section>
     </div><div class="two-col"><div class="stack">${panel('Một tuần sử dụng',chart({guides:true})+(Object.values(state.week.daily_seconds).some(value=>value>0)?'':'<p class="chart-empty">Chưa có thời gian sử dụng được đồng bộ trong 7 ngày này.</p>'))}${panel('Thiết bị của con',deviceRows(false))}</div><div class="stack">${panel('Công cụ & Kiểm soát',toolsSummary())}${panel('Hoạt động được ghi nhận',`<div class="summary-stats">${row('Lượt bị chặn tuần này',String(state.week.blocked_count))}${row('Xin thêm giờ',String(state.week.request_count ?? state.week.requests.length))}${row('Thiết bị đang kết nối',`${devices.filter(online).length} / ${devices.length}`)}</div>`)}${panel('Ứng dụng dùng nhiều',list(state.week.top_apps.slice(0,4),minutes))}</div></div>`;
   }
   const scheduleDays = ['Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy','Chủ nhật'];
@@ -900,17 +902,28 @@
           <div class="actions"><button class="primary" data-command="add_time" ${target} data-target="${isEnt?'entertainment':'normal'}">Đồng ý +${minutes} phút${isEnt?' giải trí':''}</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
       return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút ${isEnt?'chơi giải trí':'dùng máy'} <span class="group-badge">${isEnt?'Giải trí':'Dùng máy'}</span></h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small>${r.message ? `<p>Lời con nhắn: ${esc(r.message)}</p>` : ''}</div><div>${controls}</div></div>`;
     }).join(''):empty('Chưa có yêu cầu xin thêm giờ.');
-    const tasks = state.tasks || [];
+    const taskOrder = {submitted: 0, pending: 1, completed: 2};
+    const tasks = [...(state.tasks || [])].sort((a, b) => (taskOrder[a.status] ?? 9) - (taskOrder[b.status] ?? 9));
     const activeDevices = state.devices.filter(d=>!d.revoked);
+    const submittedCount = tasks.filter(t=>t.status==='submitted').length;
+    const submittedBanner = submittedCount ? `<div class="pause-banner"><div><strong>Con đã báo hoàn thành ${submittedCount} nhiệm vụ!</strong><p class="caption">Kiểm tra kết quả và bấm «Duyệt &amp; Thưởng» để cộng thêm giờ tới máy con.</p></div></div>` : '';
     const taskForm = `<form id="task-create-form"><div class="task-form-grid"><label><span>Tên nhiệm vụ cho con</span><input name="title" required maxlength="120" placeholder="Ví dụ: Làm xong 2 bài Toán"></label><label><span>Thưởng (phút)</span><input name="reward_minutes" type="number" min="1" max="120" step="1" value="15" required></label></div><label><span>Ghi chú (tùy chọn)</span><input name="note" maxlength="240" placeholder="Nhắc con tự kiểm tra lại kết quả..."></label><div class="actions"><button type="submit" class="primary">+ Giao nhiệm vụ</button></div></form>`;
     const taskRows = tasks.length ? tasks.map(t=>{
-      const statusBadge = t.status==='completed' ? `<span class="state online">Đã thưởng +${t.reward_minutes}p</span>` : `<span class="state">Chờ hoàn thành (+${t.reward_minutes}p)</span>`;
-      const actionBtns = t.status==='pending'
-        ? `<div class="actions"><button type="button" class="primary" data-task-complete="${esc(t.id)}" ${activeDevices.length?'':'disabled'}>Hoàn thành &amp; Thưởng +${t.reward_minutes}p</button><button type="button" data-task-delete="${esc(t.id)}">Xóa</button></div>`
+      const statusBadge = t.status==='completed'
+        ? `<span class="state online">Đã thưởng +${t.reward_minutes}p</span>`
+        : t.status==='submitted'
+        ? `<span class="state online">Con báo đã làm xong · Chờ duyệt (+${t.reward_minutes}p)</span>`
+        : `<span class="state">Đã gửi tới máy con · Chờ con làm (+${t.reward_minutes}p)</span>`;
+      const childNote = t.child_note ? `<p>Lời con nhắn: ${esc(t.child_note)}</p>` : '';
+      const submittedTime = t.submitted_at ? ` · Báo xong lúc ${esc(stamp(t.submitted_at))}` : '';
+      const actionBtns = t.status==='submitted'
+        ? `<div class="actions"><button type="button" class="primary" data-task-complete="${esc(t.id)}" ${activeDevices.length?'':'disabled'}>Duyệt &amp; Thưởng +${t.reward_minutes}p</button><button type="button" data-task-delete="${esc(t.id)}">Xóa</button></div>`
+        : t.status==='pending'
+        ? `<div class="actions"><button type="button" class="soft-button" data-task-complete="${esc(t.id)}" ${activeDevices.length?'':'disabled'}>Thưởng ngay +${t.reward_minutes}p</button><button type="button" data-task-delete="${esc(t.id)}">Xóa</button></div>`
         : `<button type="button" data-task-delete="${esc(t.id)}">Xóa</button>`;
-      return `<div class="row"><div class="row-name"><h3>${esc(t.title)}</h3>${statusBadge}${t.note?`<small>${esc(t.note)}</small>`:''}</div><div>${actionBtns}</div></div>`;
+      return `<div class="row"><div class="row-name"><h3>${esc(t.title)}</h3>${statusBadge}${t.note||submittedTime?`<small>${esc(t.note||'')}${submittedTime}</small>`:''}${childNote}</div><div>${actionBtns}</div></div>`;
     }).join('') : empty('Chưa có nhiệm vụ nào. Giao nhiệm vụ để thưởng thêm giờ khi con hoàn thành.');
-    const taskPanel = panel('Nhiệm vụ & Thưởng giờ', taskForm + (activeDevices.length ? '' : '<p class="caption">Cần ghép ít nhất một thiết bị trước khi bấm thưởng giờ.</p>') + taskRows);
+    const taskPanel = panel('Nhiệm vụ & Thưởng giờ', submittedBanner + taskForm + (activeDevices.length ? '' : '<p class="caption">Cần ghép ít nhất một thiết bị trước khi bấm thưởng giờ.</p>') + taskRows);
     return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${taskPanel}${panel('Lệnh đã gửi',commandHistory())}</div>`;
   }
   function devicesView() {
@@ -1050,7 +1063,12 @@
     }).join('');
     const requestsPanel = panel('Lời xin thêm giờ gần đây', historyItems ? `<div class="child-history-list">${historyItems}</div>` : empty('Em chưa gửi lời xin thêm giờ nào.'));
     const tasks = state.tasks || [];
-    const taskItems = tasks.slice(0, 8).map(t => `<div class="child-task-item"><div><strong>${esc(t.title)}</strong>${t.note?`<p>${esc(t.note)}</p>`:''}</div><span class="child-badge ${t.status==='completed'?'':'pending'}">${t.status==='completed' ? `Đã thưởng +${t.reward_minutes}p` : `Thưởng +${t.reward_minutes}p`}</span></div>`).join('');
+    const taskItems = tasks.slice(0, 8).map(t => {
+      const badgeCls = t.status==='completed' ? '' : 'pending';
+      const label = t.status==='completed' ? `Đã thưởng +${t.reward_minutes}p` : t.status==='submitted' ? `Chờ duyệt (+${t.reward_minutes}p)` : `Thưởng +${t.reward_minutes}p`;
+      const childNote = t.child_note ? `<p>Lời nhắn của em: ${esc(t.child_note)}</p>` : '';
+      return `<div class="child-task-item"><div><strong>${esc(t.title)}</strong>${t.note?`<p>${esc(t.note)}</p>`:''}${childNote}</div><span class="child-badge ${badgeCls}">${label}</span></div>`;
+    }).join('');
     const tasksPanel = tasks.length ? panel('Nhiệm vụ của em', `<div class="child-task-list">${taskItems}</div>`) : '';
     const eyePanel = state.preferences?.eye_break_enabled
       ? `<section class="panel child-eye-card"><div><h2>Quy tắc nghỉ mắt 20-20-20</h2><p>Mỗi 20 phút dùng máy, em hãy nhìn ra xa khoảng 6 mét trong 20 giây để mắt được nghỉ ngơi nhé!</p></div><button type="button" class="primary" id="eye-break-btn" data-action="eye-break-timer">${eyeBreakTimer ? `Đang nghỉ mắt: ${eyeBreakLeft}s` : 'Nghỉ mắt 20 giây'}</button></section>`
@@ -1165,10 +1183,14 @@
       if(!current())return;
       // A control can receive focus while the network request is in flight.
       if(background&&backgroundRefreshBlocked()){scheduleRefresh();return;}
+      const prevSubmitted = state.week?.submitted_task_count ?? null;
       state=next;
       const renderers={overview,'quick-control':quickControlView,time:timeView,apps:appView,web:webView,requests:requestsView,devices:devicesView,reports:reportsView,privacy:privacyView,child:childView};
       screen.innerHTML=renderers[view]();
-      if(week) updateSidebarRequests(week.pending_request_count ?? pendingRequests().length);
+      if(week) updateSidebarRequests((week.pending_request_count ?? pendingRequests().length) + (week.submitted_task_count || 0));
+      if(background && prevSubmitted !== null && (week?.submitted_task_count || 0) > prevSubmitted) {
+        notice('Con vừa báo hoàn thành nhiệm vụ! Hãy kiểm tra và duyệt thưởng giờ ở mục Yêu cầu từ con.');
+      }
       if(selectedQuick&&[...($('#quick-device')?.options||[])].some(option=>option.value===selectedQuick))$('#quick-device').value=selectedQuick;
       if(draftAdd){
         if($('#quick-add-minutes')&&draftAdd.minutes!=null){$('#quick-add-minutes').value=draftAdd.minutes;syncAddTimePreset(draftAdd.minutes);}
@@ -1462,7 +1484,7 @@
       try {
         const f=new FormData(form);
         await api(base()+'/tasks','POST',{title:String(f.get('title')||'').trim(),note:String(f.get('note')||'').trim(),reward_minutes:Number(f.get('reward_minutes'))});
-        notice('Đã giao nhiệm vụ mới cho con.');
+        notice('Đã giao nhiệm vụ mới và gửi thông báo tới máy con.');
         await load();
       } catch(error){ notice(error.message,true); } finally { if(button)button.disabled=false; }
       return;
@@ -1562,7 +1584,7 @@
     }
     if(button.dataset.taskComplete){
       const res=await api(base()+'/tasks/'+button.dataset.taskComplete+'/complete','POST',{});
-      notice(res.duplicate?'Nhiệm vụ đã được thưởng trước đó.':'Đã đánh dấu hoàn thành và gửi lệnh thưởng +'+res.task.reward_minutes+' phút tới máy con.');
+      notice(res.duplicate?'Nhiệm vụ đã được thưởng trước đó.':'Đã duyệt và gửi thưởng +'+res.task.reward_minutes+' phút tới máy con.');
       await load();return;
     }
     if(button.dataset.taskDelete){

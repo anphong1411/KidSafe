@@ -41,6 +41,9 @@ class Database:
                                       "previous_weekend_sec": "INTEGER NOT NULL DEFAULT 0",
                                       "reported_policy_version": "INTEGER NOT NULL DEFAULT 0",
                                       "status": "TEXT NOT NULL DEFAULT 'unknown'"},
+                         "child_tasks": {"submitted_at": "TEXT NOT NULL DEFAULT ''",
+                                          "child_note_enc": "TEXT NOT NULL DEFAULT ''",
+                                          "submitted_device_id": "TEXT"},
                          "transfers": {"effective_date": "TEXT NOT NULL DEFAULT ''"}}
             for table, columns in additions.items():
                 present = {row[1] for row in db.execute(text(f"PRAGMA table_info({table})"))}

@@ -69,6 +69,13 @@ def presentation(data):
         ent_left = f'{ent_whole} phút {ent_sec} giây' if ent_sec and ent_whole < 10 else f'{minutes(ent_rem)} phút'
         entertainment = (f"Thời gian giải trí (trong giờ dùng máy): Còn {ent_left} / "
                          f"{minutes(data['entertainment_quota_sec'])} phút")
+    pending_tasks = sum(1 for item in data.get('tasks', []) if item.get('status') == 'pending')
+    submitted_tasks = sum(1 for item in data.get('tasks', []) if item.get('status') == 'submitted')
+    task_lines = []
+    for item in data.get('tasks', []):
+        st = item.get('status', 'pending')
+        tag = 'Đã thưởng' if st == 'completed' else 'Chờ ba mẹ duyệt' if st == 'submitted' else 'Chờ làm'
+        task_lines.append(f"[{tag}] {item.get('title', '')} (+{item.get('reward_minutes', 0)}p)")
     return {'title': 'KidSafe · Hôm nay của ' + (data.get('name') or 'em'),
             'remaining': remaining, 'entertainment': entertainment, 'connection': connection,
             'request': (statuses.get(request.get('status'), 'Nếu cần dùng thêm máy, em hãy gửi lời xin tới ba mẹ nhé.')
@@ -76,12 +83,16 @@ def presentation(data):
             'apps': rows('top_apps', lambda value: f'{minutes(value)} phút') or 'Chưa có ứng dụng nào được ghi nhận hôm nay. 🐾',
             'domains': rows('top_domains', lambda value: f'{value} lượt') or 'Các trang em đã dùng sẽ hiện ở đây. 🌱',
             'history': '\r\n\r\n'.join(history) or 'Em chưa có lời xin nào.',
+            'tasks': '\r\n\r\n'.join(task_lines) or 'Ba mẹ chưa giao nhiệm vụ nào.',
+            'pending_task_count': pending_tasks,
+            'submitted_task_count': submitted_tasks,
             'audit': audit or 'Chưa có thay đổi mới từ ba mẹ. 🌿'}
 
 
 class ChildWindow:
-    def __init__(self, request_time, *, preview=False):
+    def __init__(self, request_time, *, preview=False, submit_task=None):
         self.request_time = request_time
+        self.submit_task = submit_task
         self.preview = preview
         self.data = {}
         self.lock = threading.Lock()
@@ -89,9 +100,12 @@ class ChildWindow:
         self.hwnd = None
         self.warning_hwnd = None
         self.thread = None
-        self.activity = True
-        self.history_tab = False
+        self.active_tab = 'activity'
         self.sending = False
+        self.submitting_task = False
+        self._rendered_tasks = None
+        self._selected_task_id = None
+        self.task_message = ''
 
     def update(self, data):
         with self.lock:
@@ -100,12 +114,16 @@ class ChildWindow:
             import win32gui
             win32gui.PostMessage(self.hwnd, 0x8001, 0, 0)
 
-    def show(self):
+    def show(self, tab=None):
+        if tab in ('activity', 'tasks', 'audit', 'history'):
+            self.active_tab = tab
         if self.thread is None:
             self.thread = threading.Thread(target=self._run, daemon=True)
             self.thread.start()
         if self.ready.wait(3) and self.hwnd:
             import win32gui
+            if tab in ('activity', 'tasks', 'audit', 'history'):
+                win32gui.PostMessage(self.hwnd, 0x8006, 0, 0)
             win32gui.PostMessage(self.hwnd, 0x8002, 0, 0)
         elif self.ready.is_set():
             raise RuntimeError('Could not create the KidSafe child window')
@@ -176,10 +194,17 @@ class ChildWindow:
             G.SendMessage(self.controls[106], C.EM_SETLIMITTEXT, 200, 0)
             tab_style = C.WS_TABSTOP | C.BS_RADIOBUTTON | C.BS_PUSHLIKE
             control(103, 'BUTTON', 'Hoạt động hôm nay', tab_style)
+            control(108, 'BUTTON', 'Nhiệm vụ của em', tab_style)
             control(104, 'BUTTON', 'Thay đổi từ ba mẹ', tab_style)
             control(105, 'BUTTON', 'Lịch sử xin giờ', tab_style)
             for key in (201, 202, 203):
                 control(key, 'EDIT', style=C.ES_MULTILINE | C.ES_READONLY | C.ES_AUTOVSCROLL | C.WS_VSCROLL | C.WS_TABSTOP, background='white')
+            control(204, 'LISTBOX', style=0x0001 | C.WS_VSCROLL | C.WS_BORDER | C.WS_TABSTOP, background='white')
+            control(205, 'EDIT', style=C.ES_MULTILINE | C.ES_READONLY | C.ES_AUTOVSCROLL | C.WS_VSCROLL | C.WS_BORDER, background='white')
+            control(206, 'EDIT', style=C.ES_AUTOHSCROLL | C.WS_BORDER | C.WS_TABSTOP, background='white')
+            G.SendMessage(self.controls[206], C.EM_SETLIMITTEXT, 200, 0)
+            G.SendMessage(self.controls[206], 0x1501, 1, 'Lời nhắn báo ba mẹ (tùy chọn)…')
+            control(207, 'BUTTON', '✓ Con đã làm xong', C.WS_TABSTOP, 3)
             self._layout()
             self._refresh()
             self.ready.set()
@@ -219,37 +244,153 @@ class ChildWindow:
         move(10, 304, 300, w - 518, 26)
         move(106, 304, 330, w - 518, 32)
         move(101, w - 202, 325, 178, 42)
-        tab_width = (w - 72) // 3
-        for index, key in enumerate((103, 104, 105)):
+        tab_width = (w - 84) // 4
+        for index, key in enumerate((103, 108, 104, 105)):
             move(key, 24 + index * (tab_width + 12), 419, tab_width, 38)
         column = (w - 96) // 2
+        right_x = 56 + column
+        right_w = w - 40 - right_x
         move(8, 40, 485, column, 28)
-        move(9, 56 + column, 485, column, 28)
+        move(9, right_x, 485, right_w, 28)
         move(201, 40, 522, column, h - 558)
-        move(202, 56 + column, 522, column, h - 558)
+        move(202, right_x, 522, right_w, h - 558)
         move(203, 40, 522, w - 80, h - 558)
+        move(204, 40, 522, column, h - 558)
+        detail_h = max(48, h - 522 - 80)
+        move(205, right_x, 522, right_w, detail_h)
+        btn_w = min(192, max(168, right_w // 2))
+        note_w = max(80, right_w - btn_w - 8)
+        row_y = 522 + detail_h + 10
+        move(206, right_x, row_y + 1, note_w, 32)
+        move(207, right_x + note_w + 8, row_y, btn_w, 34)
         self._tabs()
 
     def _tabs(self):
         G, C = self.G, self.C
-        for key in (9, 201, 202): G.ShowWindow(self.controls[key], C.SW_SHOW if self.activity else C.SW_HIDE)
-        G.ShowWindow(self.controls[203], C.SW_HIDE if self.activity else C.SW_SHOW)
-        G.SetWindowText(self.controls[8], 'Ứng dụng · Thời gian dùng' if self.activity else ('Lịch sử xin thêm giờ' if self.history_tab else 'Những thay đổi liên quan đến em'))
-        for key, active in ((103, self.activity), (104, not self.activity and not self.history_tab), (105, self.history_tab)):
-            G.SendMessage(self.controls[key], C.BM_SETCHECK, int(active), 0)
+        tab = self.active_tab
+        G.ShowWindow(self.controls[9], C.SW_SHOW if tab in ('activity', 'tasks') else C.SW_HIDE)
+        for key in (201, 202):
+            G.ShowWindow(self.controls[key], C.SW_SHOW if tab == 'activity' else C.SW_HIDE)
+        G.ShowWindow(self.controls[203], C.SW_SHOW if tab in ('audit', 'history') else C.SW_HIDE)
+        for key in (204, 205, 206, 207):
+            G.ShowWindow(self.controls[key], C.SW_SHOW if tab == 'tasks' else C.SW_HIDE)
+        titles_left = {
+            'activity': 'Ứng dụng · Thời gian dùng',
+            'tasks': 'Danh sách nhiệm vụ',
+            'audit': 'Những thay đổi liên quan đến em',
+            'history': 'Lịch sử xin thêm giờ',
+        }
+        G.SetWindowText(self.controls[8], titles_left.get(tab, ''))
+        if tab == 'tasks':
+            G.SetWindowText(self.controls[9], 'Chi tiết & Xác nhận hoàn thành')
+        elif tab == 'activity':
+            G.SetWindowText(self.controls[9], 'Trang web · Số lượt truy vấn')
+        for key, name in ((103, 'activity'), (108, 'tasks'), (104, 'audit'), (105, 'history')):
+            G.SendMessage(self.controls[key], C.BM_SETCHECK, int(tab == name), 0)
         G.InvalidateRect(self.hwnd, None, False)
+
+    def _task_details(self, tasks):
+        selected = next((item for item in tasks if item.get('id') == self._selected_task_id), None)
+        if selected is None and tasks:
+            selected = tasks[0]
+            self._selected_task_id = selected.get('id')
+        if selected is None:
+            return None, 'Ba mẹ chưa giao nhiệm vụ nào cho em.\r\nKhi ba mẹ giao nhiệm vụ trên web, thông báo sẽ hiện ở đây.'
+        status = selected.get('status', 'pending')
+        status_label = {
+            'pending': 'Chưa báo xong — Em làm xong rồi bấm "Con đã làm xong" nhé.',
+            'submitted': 'Đã báo ba mẹ! Đang chờ ba mẹ kiểm tra và thưởng giờ.',
+            'completed': f"Ba mẹ đã duyệt và thưởng +{selected.get('reward_minutes', 0)} phút!",
+        }.get(status, status)
+        lines = [
+            f"Nhiệm vụ: {selected.get('title', '')}",
+            f"Phần thưởng: +{selected.get('reward_minutes', 0)} phút",
+            f"Trạng thái: {status_label}",
+        ]
+        if selected.get('note'):
+            lines.append(f"Ghi chú của ba mẹ: {selected['note']}")
+        if selected.get('child_note'):
+            lines.append(f"Lời nhắn của em: {selected['child_note']}")
+        return selected, '\r\n'.join(lines)
 
     def _refresh(self):
         if not self.controls: return
         with self.lock: data = dict(self.data)
         view = presentation(data)
+        tasks = list(data.get('tasks') or [])
+        tasks_sig = tuple((t.get('id'), t.get('status'), t.get('title'), t.get('reward_minutes'), t.get('note', ''), t.get('child_note', '')) for t in tasks)
+        if tasks_sig != self._rendered_tasks:
+            self._rendered_tasks = tasks_sig
+            lb = self.controls[204]
+            self.G.SendMessage(lb, 0x0184, 0, 0)  # LB_RESETCONTENT
+            target_idx = 0
+            for idx, item in enumerate(tasks):
+                st = item.get('status', 'pending')
+                prefix = '✅ [Đã thưởng]' if st == 'completed' else '📨 [Chờ duyệt]' if st == 'submitted' else '⏳ [Chờ làm]'
+                label = f"{prefix} {item.get('title', '')} (+{item.get('reward_minutes', 0)}p)"
+                self.G.SendMessage(lb, 0x0180, 0, label)  # LB_ADDSTRING
+                if item.get('id') == self._selected_task_id:
+                    target_idx = idx
+            if tasks:
+                self.G.SendMessage(lb, 0x0186, target_idx, 0)  # LB_SETCURSEL
+                self._selected_task_id = tasks[target_idx].get('id')
+            else:
+                self._selected_task_id = None
+        selected, detail_text = self._task_details(tasks)
+        tab_task_label = f"Nhiệm vụ của em ({view['pending_task_count']})" if view['pending_task_count'] else 'Nhiệm vụ của em'
+        if self.G.GetWindowText(self.controls[108]) != tab_task_label:
+            self.G.SetWindowText(self.controls[108], tab_task_label)
         values = {1: view['title'], 2: view['connection'], 3: 'Thời gian trên máy này hôm nay', 4: view['remaining'], 5: view['entertainment'],
-                  6: getattr(self, 'input_error', '') or view['request'], 7: 'Số phút', 10: 'Lời nhắn cho ba mẹ (tùy chọn)', 11: 'Loại giờ xin',
-                  9: 'Trang web · Số lượt truy vấn', 201: view['apps'], 202: view['domains'], 203: view['history'] if self.history_tab else view['audit']}
+                  6: getattr(self, 'input_error', '') or self.task_message or view['request'], 7: 'Số phút', 10: 'Lời nhắn cho ba mẹ (tùy chọn)', 11: 'Loại giờ xin',
+                  201: view['apps'], 202: view['domains'],
+                  203: view['history'] if self.active_tab == 'history' else view['audit'],
+                  205: detail_text}
         for key, value in values.items():
             if self.G.GetWindowText(self.controls[key]) != value: self.G.SetWindowText(self.controls[key], value)
+        can_submit = bool(selected and selected.get('status') == 'pending' and not self.submitting_task and not self.preview and self.submit_task)
+        self.G.EnableWindow(self.controls[206], can_submit)
+        self.G.EnableWindow(self.controls[207], can_submit)
         self.G.EnableWindow(self.controls[101], not self.sending and not self.preview)
         self.G.InvalidateRect(self.hwnd, None, False)
+
+    def _submit_selected_task(self):
+        if self.submitting_task or self.preview or not self.submit_task:
+            return
+        with self.lock:
+            tasks = list(self.data.get('tasks') or [])
+        selected = next((t for t in tasks if t.get('id') == self._selected_task_id), None)
+        if not selected or selected.get('status') != 'pending':
+            return
+        task_id = selected['id']
+        note = self.G.GetWindowText(self.controls[206]).strip()
+        self.submitting_task = True
+        self.task_message = 'Đang gửi báo cáo hoàn thành nhiệm vụ tới ba mẹ…'
+        self._refresh()
+        def work():
+            clear_note = False
+            try:
+                result = self.submit_task(task_id, note)
+                updated = result.get('task') if isinstance(result, dict) else None
+                if isinstance(result, dict) and result.get('already_completed'):
+                    msg = f"Nhiệm vụ «{selected.get('title', '')}» đã được ba mẹ duyệt thưởng rồi!"
+                else:
+                    msg = f"Đã báo ba mẹ xong «{selected.get('title', '')}»! Chờ duyệt +{selected.get('reward_minutes', 0)}p."
+                clear_note = True
+                with self.lock:
+                    cur = dict(self.data)
+                    cur_tasks = list(cur.get('tasks') or [])
+                    if updated:
+                        cur['tasks'] = [updated if t.get('id') == task_id else t for t in cur_tasks]
+                    else:
+                        cur['tasks'] = [{**t, 'status': 'submitted', 'child_note': note} if t.get('id') == task_id else t for t in cur_tasks]
+                    self.data = cur
+            except (OSError, ValueError):
+                msg = 'Chưa gửi được xác nhận tới máy ba mẹ. Em kiểm tra kết nối rồi thử lại nhé.'
+            self.submitting_task = False
+            self.task_message = msg
+            if self.hwnd:
+                self.G.PostMessage(self.hwnd, 0x8007, int(clear_note), 0)
+        threading.Thread(target=work, daemon=True).start()
 
     def _send(self):
         if self.sending or self.preview: return
@@ -296,23 +437,40 @@ class ChildWindow:
             import ctypes
             from ctypes import wintypes
             points = ctypes.cast(lparam, ctypes.POINTER(wintypes.POINT * 5)).contents
-            points[3].x, points[3].y = 740, 700
+            points[3].x, points[3].y = 800, 700
             return 0
         if message == C.WM_SIZE and self.controls:
             if wparam != C.SIZE_MINIMIZED and 203 in self.controls: self._layout()
             return 0
         if message == C.WM_COMMAND:
             key = wparam & 0xffff
+            code = wparam >> 16
             if key == 101: self._send()
-            elif key == 102 and wparam >> 16 == C.EN_CHANGE:
+            elif key == 207: self._submit_selected_task()
+            elif key == 204 and code == 1:  # LBN_SELCHANGE
+                idx = G.SendMessage(self.controls[204], 0x0188, 0, 0)  # LB_GETCURSEL
+                with self.lock:
+                    tasks = list(self.data.get('tasks') or [])
+                if 0 <= idx < len(tasks):
+                    self._selected_task_id = tasks[idx].get('id')
+                    self._refresh()
+            elif key == 102 and code == C.EN_CHANGE:
                 self.input_error = ''
-            elif key in (103, 104, 105):
-                self.activity = key == 103
-                self.history_tab = key == 105
+            elif key in (103, 108, 104, 105):
+                self.active_tab = {103: 'activity', 108: 'tasks', 104: 'audit', 105: 'history'}[key]
                 self._tabs()
                 self._refresh()
             return 0
         if message == 0x8001: self._refresh(); return 0
+        if message == 0x8006:
+            self._tabs()
+            self._refresh()
+            return 0
+        if message == 0x8007:
+            if wparam:
+                self.G.SetWindowText(self.controls[206], '')
+            self._refresh()
+            return 0
         if message == 0x8002:
             G.ShowWindow(hwnd, C.SW_SHOWNORMAL)
             G.ShowWindow(hwnd, C.SW_RESTORE)
@@ -441,6 +599,8 @@ if __name__ == '__main__':
                    'entertainment_remaining_sec': 1500, 'entertainment_quota_sec': 2700,
                    'offline': False, 'top_apps': [{'subject':'notepad.exe','value':1200}],
                    'top_domains':[{'subject':'example.com','value':3}],
+                   'tasks': [{'id': 't1', 'title': 'Làm xong 2 bài Toán', 'note': 'Kiểm tra kỹ phép tính', 'reward_minutes': 20, 'status': 'pending'},
+                             {'id': 't2', 'title': 'Dọn bàn học', 'note': '', 'reward_minutes': 10, 'status': 'completed'}],
                    'audit':[{'icon':'clock','message':'Ba mẹ đã cập nhật lịch sử dụng của em.'}]})
     window.show()
     if window.thread: window.thread.join()

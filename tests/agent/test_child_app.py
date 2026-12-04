@@ -188,3 +188,59 @@ def test_heartbeat_cadence_excludes_network_work(store, policy, monkeypatch):
     app.network()
     assert beats == [0, 60, 120]
     assert checks == [30, 90]
+
+
+def test_task_notice_is_durable_and_submit_updates_local_view(store, policy):
+    app, _ = runtime(store, policy)
+    day = app.engine.current_day().date().isoformat()
+    task = {'id': 'task-1', 'title': 'Đọc sách 20 phút', 'note': 'Trang 10-15', 'reward_minutes': 15, 'status': 'pending', 'child_note': ''}
+    store.put('child_view', {'day': day, 'tasks': [task]})
+    view = app.child_view()
+    assert view['task_notice']['id'] == 'task-1'
+    assert presentation(view)['pending_task_count'] == 1
+    assert 'Đọc sách 20 phút' in presentation(view)['tasks']
+
+    app.lease({'pid': 1, 'foreground_pid': 0, 'idle_seconds': 0, 'locked': False, 'task_notice_ack': 'task-1'})
+    assert app.child_view()['task_notice'] is None
+
+    restored, _ = runtime(store, policy)
+    assert restored.child_view()['task_notice'] is None
+
+    calls = []
+    def fake_call(method, path, body=None, headers=None):
+        calls.append((method, path, body))
+        return {'task': {**task, 'status': 'submitted', 'child_note': body['note']}, 'duplicate': False, 'already_completed': False}
+    restored.sync = SimpleNamespace(credentials={'device_id': 'd1', 'child_id': 'c1'}, call=fake_call)
+    res = restored.submit_task('task-1', 'Con đọc xong rồi')
+    assert res['task']['status'] == 'submitted'
+    assert calls == [('POST', '/api/device/tasks/task-1/submit', {'note': 'Con đọc xong rồi'})]
+    assert restored.network_wake.is_set()
+    updated_view = restored.child_view()
+    assert updated_view['tasks'][0]['status'] == 'submitted'
+    assert presentation(updated_view)['submitted_task_count'] == 1
+
+
+def test_native_ipc_submit_task_requires_peer_auth():
+    submitted = []
+    ipc = TrayIPC(
+        'x' * 40, lambda: {}, lambda value: None, lambda m, note: {},
+        port=0, verify_peer=lambda payload, address: payload.get('pid') == 123,
+        submit_task=lambda task_id, note: submitted.append((task_id, note)) or {'task': {'id': task_id, 'status': 'submitted'}},
+    )
+    ipc.start()
+    try:
+        for payload, status in [
+            ({'pid': 999, 'task_id': 't1'}, 403),
+            ({'pid': 123, 'task_id': '../bad'}, 400),
+            ({'pid': 123, 'task_id': ''}, 400),
+            ({'pid': 123, 'task_id': 't1', 'note': 'Xong rồi'}, 200),
+        ]:
+            conn = http.client.HTTPConnection('127.0.0.1', ipc.server.server_address[1], timeout=3)
+            conn.request('POST', '/submit-task', json.dumps(payload), {'Authorization': 'Bearer ' + 'x' * 40})
+            resp = conn.getresponse()
+            resp.read()
+            assert resp.status == status
+            conn.close()
+        assert submitted == [('t1', 'Xong rồi')]
+    finally:
+        ipc.stop()

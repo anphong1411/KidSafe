@@ -140,6 +140,11 @@ def summarize_audit(action, old, new):
         title = (new or {}).get("title", "").strip()
         reward = (new or {}).get("reward_minutes", 0)
         return "clock", f"Bố mẹ đã giao nhiệm vụ «{title}» (thưởng +{reward} phút)."
+    if action == "submit_task":
+        title = (new or {}).get("title", "").strip()
+        note = (new or {}).get("note", "").strip()
+        base = f"Con đã báo hoàn thành nhiệm vụ «{title}»."
+        return "clock", f"{base} Lời nhắn: {note}" if note else base
     if action == "complete_task":
         title = (new or {}).get("title", "").strip()
         reward = (new or {}).get("reward_minutes", 0)

@@ -78,6 +78,17 @@ class TaskCompleteInput(Strict):
     device_id: str | None = None
 
 
+class TaskSubmitInput(Strict):
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def clean_submit_note(cls, value):
+        if isinstance(value, str):
+            return " ".join(value.split())
+        return value
+
+
 class ChildPasswordInput(Strict):
     password: str = Field(min_length=10, max_length=1024)
 

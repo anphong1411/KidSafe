@@ -15,11 +15,17 @@ parser.add_argument('--output', type=Path, default=Path('.tmp/child-ui'))
 out = parser.parse_args().output
 out.mkdir(parents=True, exist_ok=True)
 received = []
-window = ChildWindow(lambda minutes, message: received.append((minutes, message)) or {'queued': True}, preview=True)
+submitted_tasks = []
+window = ChildWindow(
+    lambda minutes, message: received.append((minutes, message)) or {'queued': True},
+    preview=True,
+    submit_task=lambda task_id, note='': submitted_tasks.append((task_id, note)) or {'task': {'id': task_id, 'title': 'Làm xong 2 bài Toán', 'note': 'Kiểm tra kỹ phép tính', 'reward_minutes': 20, 'status': 'submitted', 'child_note': note}},
+)
 window.update({'name':'An','remaining_sec':4200,'budget_sec':7200,
                'entertainment_remaining_sec':1500,'entertainment_quota_sec':2700,
                'request_history':[{'ts':'2026-11-07T01:00:00+00:00','requested_minutes':5,
                                    'status':'declined','reason':'Đã đến giờ nghỉ.'}],
+               'tasks':[{'id':'task-1','title':'Làm xong 2 bài Toán','note':'Kiểm tra kỹ phép tính','reward_minutes':20,'status':'pending','child_note':''}],
                'offline':False,'top_apps':[{'subject':'notepad.exe','value':1200}],
                'top_domains':[{'subject':'example.com','value':3}],
                'audit':[{'icon':'unlock','message':'Ba mẹ đã mở khóa máy.','ts':'2026-11-07T01:00:00+00:00'}]})
@@ -67,9 +73,28 @@ try:
     G.SendMessage(window.hwnd,0x111,105,0)
     assert 'Đã đến giờ nghỉ.' in G.GetWindowText(window.controls[203])
     capture('child-requests.png')
-    G.SendMessage(window.hwnd,0x111,103,0)
-    G.SetWindowPos(window.hwnd,0,0,0,740,700,0x16);time.sleep(.2)
+    G.SendMessage(window.hwnd,0x111,108,0);time.sleep(.2)
+    assert G.IsWindowVisible(window.controls[204]) and G.IsWindowVisible(window.controls[207])
+    assert 'Làm xong 2 bài Toán' in G.GetWindowText(window.controls[205])
+    window.preview = False
+    G.SendMessage(window.hwnd, 0x8001, 0, 0); time.sleep(.1)
+    G.SetWindowText(window.controls[206], 'Con làm xong rồi ạ')
+    G.SendMessage(window.hwnd, 0x111, 207, 0); time.sleep(.2)
+    assert submitted_tasks == [('task-1', 'Con làm xong rồi ạ')]
+    assert 'submitted' in str(window.data['tasks'][0]['status'])
+    window.preview = True
+    capture('child-tasks.png')
+    G.SetWindowPos(window.hwnd,0,0,0,800,700,0x16);time.sleep(.2)
     _,_,width,height=G.GetClientRect(window.hwnd)
+    for key,control in window.controls.items():
+        if G.IsWindowVisible(control):
+            rect=G.GetWindowRect(control)
+            left,top=G.ScreenToClient(window.hwnd,(rect[0],rect[1]))
+            right,bottom=G.ScreenToClient(window.hwnd,(rect[2],rect[3]))
+            assert left>=0 and top>=0 and right<=width+1 and bottom<=height+1,(key,left,top,right,bottom,width,height)
+    capture('child-tasks-small.png')
+    G.SendMessage(window.hwnd,0x111,103,0)
+    time.sleep(.2)
     for key,control in window.controls.items():
         if G.IsWindowVisible(control):
             rect=G.GetWindowRect(control)

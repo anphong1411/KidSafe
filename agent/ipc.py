@@ -10,11 +10,12 @@ import inspect
 import json
 import threading
 from agent.storage import QueueFull
+from agent.transport import HTTPFailure
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class TrayIPC:
-    def __init__(self, token, status, lease, request_time, *, port=17843, verify_peer=None, lease_status=None):
+    def __init__(self, token, status, lease, request_time, *, port=17843, verify_peer=None, lease_status=None, submit_task=None):
         if len(token) < 32:
             raise ValueError("IPC token needs at least 32 characters")
         verify_peer = verify_peer or (lambda payload, address: False)
@@ -54,6 +55,18 @@ class TrayIPC:
                         result = request_time(minutes, payload.get('message', ''), kind)
                     else:
                         result = request_time(minutes, payload.get('message', ''))
+                elif self.command == "POST" and self.path == "/submit-task":
+                    if submit_task is None:
+                        self.send_error(404)
+                        return
+                    task_id = payload.get('task_id')
+                    note = payload.get('note', '')
+                    if (not isinstance(task_id, str) or not 1 <= len(task_id) <= 128
+                            or any(ch in task_id for ch in '/\\?# \t\r\n')
+                            or not isinstance(note, str) or len(note) > 200 or any(ord(ch) < 32 for ch in note)):
+                        self.send_error(400)
+                        return
+                    result = submit_task(task_id, note)
                 elif self.command == "GET" and self.path == "/status":
                     result = status()
                 else:
@@ -71,6 +84,10 @@ class TrayIPC:
                 except (ValueError, TypeError):
                     self.send_error(400)
                 except QueueFull:
+                    self.send_error(503)
+                except HTTPFailure as error:
+                    self.send_error(error.status if 400 <= error.status < 600 else 502)
+                except OSError:
                     self.send_error(503)
             do_POST = do_GET
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

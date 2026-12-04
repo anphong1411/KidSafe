@@ -165,3 +165,66 @@ def test_purge_revoked_device_requires_revoke_cleans_data_and_restores_share(lab
     assert parent.get('/api/device/child-view', headers=auth(first)).status_code == 401
     pair_again = parent.post(route + '/enroll-codes', json={'consent': True}).json()
     assert pair_again['available_share'] == {'weekday_sec': 7200, 'weekend_sec': 9000}
+
+
+def test_task_two_way_flow_from_parent_assign_to_child_submit_and_reward(lab):
+    _, parent = lab
+    first_child = child(parent)
+    second_child = parent.post('/api/children', json={'name': 'Other'}).json()['id']
+    first_dev, _ = enroll(parent, first_child)
+    second_dev, _ = enroll(parent, first_child)
+    other_dev, _ = enroll(parent, second_child)
+
+    created = parent.post(f'/api/children/{first_child}/tasks', json={
+        'title': 'Làm xong bài tập làm văn',
+        'note': 'Viết đủ 2 đoạn',
+        'reward_minutes': 30,
+    })
+    assert created.status_code == 201
+    task_id = created.json()['id']
+
+    # Device child-view receives task without leaking child_id/device_id
+    view = parent.get('/api/device/child-view', headers=auth(second_dev)).json()
+    assert len(view['tasks']) == 1
+    assert view['tasks'][0]['id'] == task_id
+    assert view['tasks'][0]['status'] == 'pending'
+    assert not any(key in view['tasks'][0] for key in ('child_id', 'device_id'))
+
+    # Cross-child device cannot submit another child's task
+    assert parent.post(f'/api/device/tasks/{task_id}/submit', json={'note': 'Hack'}, headers=auth(other_dev)).status_code == 404
+
+    # Child confirms completion from their second device
+    sub = parent.post(f'/api/device/tasks/{task_id}/submit', json={'note': 'Con làm xong rồi ạ'}, headers=auth(second_dev))
+    assert sub.status_code == 200 and sub.json()['duplicate'] is False
+    assert sub.json()['task']['status'] == 'submitted'
+    assert sub.json()['task']['child_note'] == 'Con làm xong rồi ạ'
+
+    # Idempotent retry
+    dup = parent.post(f'/api/device/tasks/{task_id}/submit', json={'note': 'Con làm xong rồi ạ'}, headers=auth(second_dev))
+    assert dup.status_code == 200 and dup.json()['duplicate'] is True
+
+    # Parent reports & tasks list reflect awaiting approval
+    report = parent.get(f'/api/children/{first_child}/reports').json()
+    assert report['submitted_task_count'] == 1 and report['pending_request_count'] == 0
+    tasks = parent.get(f'/api/children/{first_child}/tasks').json()
+    assert tasks[0]['status'] == 'submitted' and tasks[0]['submitted_device_id'] == second_dev['device_id']
+
+    # Parent approves without explicit device_id -> targets submitted device and issues +30m reward
+    completed = parent.post(f'/api/children/{first_child}/tasks/{task_id}/complete', json={})
+    assert completed.status_code == 200 and completed.json()['duplicate'] is False
+    assert completed.json()['device_id'] == second_dev['device_id']
+    assert completed.json()['task']['status'] == 'completed'
+
+    cmds = parent.get(f'/api/children/{first_child}/commands').json()
+    assert cmds[0]['type'] == 'add_time' and cmds[0]['payload']['seconds'] == 1800
+    assert 'Làm xong bài tập làm văn' in cmds[0]['payload']['reason']
+
+    # Submitting an already completed task reports already_completed safely
+    late = parent.post(f'/api/device/tasks/{task_id}/submit', json={'note': ''}, headers=auth(second_dev))
+    assert late.status_code == 200 and late.json()['already_completed'] is True
+
+    # Audit log reflects submit + complete
+    audits = parent.get('/api/device/child-view', headers=auth(second_dev)).json()['audit']
+    messages = ' '.join(item['message'] for item in audits)
+    assert 'Con đã báo hoàn thành nhiệm vụ' in messages
+    assert 'Hoàn thành nhiệm vụ' in messages

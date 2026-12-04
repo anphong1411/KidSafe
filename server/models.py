@@ -166,5 +166,8 @@ class ChildTask(Base):
     reward_minutes: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String, default="pending")
     created_at: Mapped[str] = mapped_column(String)
+    submitted_at: Mapped[str] = mapped_column(String, default="")
+    child_note_enc: Mapped[str] = mapped_column(Text, default="")
+    submitted_device_id: Mapped[str | None] = mapped_column(String, nullable=True)
     completed_at: Mapped[str] = mapped_column(String, default="")
     command_id: Mapped[str | None] = mapped_column(String, nullable=True)

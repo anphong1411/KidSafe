@@ -100,10 +100,13 @@ def run(config_path):
         req = Request(f"http://127.0.0.1:{config.get('ipc_port',17843)}" + path, data=data, headers={"Authorization": "Bearer " + config["ipc_token"], "Content-Type": "application/json"})
         with urlopen(req, timeout=2) as response:
             return json.load(response)
-    child_window = ChildWindow(lambda minutes, message, kind='more_time': request('/request-time', {'minutes': minutes, 'message': message, 'kind': kind}))
-    def open_child(icon, item):
+    child_window = ChildWindow(
+        lambda minutes, message, kind='more_time': request('/request-time', {'minutes': minutes, 'message': message, 'kind': kind}),
+        submit_task=lambda task_id, note='': request('/submit-task', {'task_id': task_id, 'note': note}),
+    )
+    def open_child(icon, item, tab=None):
         try:
-            child_window.show()
+            child_window.show(tab=tab)
         except RuntimeError:
             icon.notify('Chưa mở được cửa sổ KidSafe của em. Hãy nhờ ba mẹ kiểm tra lại nhé.', 'KidSafe · Thông báo')
     def quit_icon(icon, item):
@@ -123,13 +126,19 @@ def run(config_path):
                 if flags == tray_win32.NIF_INFO:
                     return
                 raise OSError('Windows could not display or update the KidSafe tray icon')
-    icon = VisibleIcon("KidSafe", image, "KidSafe đang hoạt động", pystray.Menu(pystray.MenuItem("Hôm nay của em", open_child, default=True), pystray.MenuItem("Xin thêm giờ", open_child), pystray.MenuItem("Thoát (agent cũng dừng)", quit_icon)))
+    icon = VisibleIcon("KidSafe", image, "KidSafe đang hoạt động", pystray.Menu(
+        pystray.MenuItem("Hôm nay của em", open_child, default=True),
+        pystray.MenuItem("Nhiệm vụ của em", lambda ic, it: open_child(ic, it, tab='tasks')),
+        pystray.MenuItem("Xin thêm giờ", open_child),
+        pystray.MenuItem("Thoát (agent cũng dừng)", quit_icon),
+    ))
     def setup(tray):
         warning = LockWarning(child_window.lock_warning)
         previous_reason = None
         explanation = None
         explanation_ack = None
         decision_ack = None
+        task_notice_ack = None
         previous_notice_windows = set()
         failures = 0
         tip_failures = 0
@@ -170,7 +179,7 @@ def run(config_path):
                 foreground_pid = win32process.GetWindowThreadProcessId(foreground_window)[1] if foreground_window else 0
                 locked = session_locked()
                 try:
-                    response = request("/lease", {"icon_visible": bool(tray.visible), "idle_seconds": idle_seconds(), "locked": locked, "foreground_pid": foreground_pid, "explanation_ack": explanation_ack, "decision_notice_ack": decision_ack})
+                    response = request("/lease", {"icon_visible": bool(tray.visible), "idle_seconds": idle_seconds(), "locked": locked, "foreground_pid": foreground_pid, "explanation_ack": explanation_ack, "decision_notice_ack": decision_ack, "task_notice_ack": task_notice_ack})
                     failures = 0
                 except OSError as error:
                     child_window.update({})
@@ -202,6 +211,18 @@ def run(config_path):
                     decision_ack = decision['ts']
                 elif not decision:
                     decision_ack = None
+                task_notice = child_view.get('task_notice')
+                if task_notice and task_notice.get('id') != task_notice_ack:
+                    task_title = task_notice.get('title', 'Nhiệm vụ mới')
+                    reward_mins = task_notice.get('reward_minutes', 0)
+                    task_note = (task_notice.get('note') or '').strip()
+                    task_msg = f"{task_title} (thưởng +{reward_mins} phút)."
+                    if task_note:
+                        task_msg = f"{task_msg}\nGhi chú: {task_note}"
+                    tray.notify(task_msg, 'KidSafe · Nhiệm vụ mới từ ba mẹ')
+                    task_notice_ack = task_notice['id']
+                elif not task_notice:
+                    task_notice_ack = None
                 if not opened:
                     open_child(tray, None)
                     opened = True

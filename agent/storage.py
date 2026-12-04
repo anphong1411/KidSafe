@@ -150,8 +150,13 @@ class Store:
             view = self.get('child_view')
             if view:
                 if view.get('day', '') < cutoff_day:
-                    view = {'name': view.get('name', ''), 'audit': view.get('audit', [])}
+                    next_view = {'name': view.get('name', ''), 'audit': view.get('audit', [])}
+                    if 'tasks' in view:
+                        next_view['tasks'] = view['tasks']
+                    view = next_view
                 view['audit'] = [item for item in view.get('audit', []) if item.get('ts', '') >= datetime.fromtimestamp(cutoff, timezone.utc).isoformat()]
+                if 'tasks' in view:
+                    view['tasks'] = [item for item in view.get('tasks', []) if item.get('created_at', cutoff_ts) >= cutoff_ts]
                 if 'request_history' in view:
                     view['request_history'] = [item for item in view['request_history'] if item['ts'] >= cutoff_ts]
                 if (view.get('last_request') or {}).get('ts', '') < datetime.fromtimestamp(cutoff, timezone.utc).isoformat():

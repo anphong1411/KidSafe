@@ -174,6 +174,13 @@ class Runtime:
                     seen = self.store.get('shown_decisions', [])
                     if shown not in seen:
                         self.store.put('shown_decisions', [*seen, shown])
+            shown_task = payload.get('task_notice_ack')
+            if isinstance(shown_task, str) and shown_task:
+                tasks = self.store.get('child_view', {}).get('tasks', [])
+                if any(item.get('id') == shown_task for item in tasks):
+                    seen_tasks = self.store.get('shown_task_notices', [])
+                    if shown_task not in seen_tasks:
+                        self.store.put('shown_task_notices', [*seen_tasks[-199:], shown_task])
             self.engine.visible()
 
     def status(self, *, consume=False):
@@ -205,7 +212,14 @@ class Runtime:
         notice = next((item for item in reversed(history)
                        if item['status'] in ('acknowledged', 'declined') and item['ts'] not in seen), None)
         if cached.get('day') != day:
-            cached = {'name': cached.get('name', ''), 'top_apps': [], 'top_domains': [], 'audit': cached.get('audit', [])}
+            next_cached = {'name': cached.get('name', ''), 'top_apps': [], 'top_domains': [], 'audit': cached.get('audit', [])}
+            if 'tasks' in cached:
+                next_cached['tasks'] = cached['tasks']
+            cached = next_cached
+        tasks = cached.get('tasks', [])
+        seen_tasks = set(self.store.get('shown_task_notices', []))
+        task_notice = next((item for item in reversed(tasks)
+                            if item.get('status') == 'pending' and item.get('id') not in seen_tasks), None)
         peer = self.store.get('entertainment_peer_usage', {})
         entertainment_used = self.entertainment.used(day) + (peer.get('seconds', 0) if peer.get('day') == day else 0)
         requested = self.store.get('time_request')
@@ -222,8 +236,32 @@ class Runtime:
                 'budget_sec': int(budget), 'entertainment_quota_sec': ent_quota,
                 'entertainment_remaining_sec': max(0, int(ent_quota - entertainment_used)),
                 'reason': self.engine.reason(), 'request': requested, 'request_history': history, 'decision_notice': notice,
+                'tasks': tasks, 'task_notice': task_notice,
                 'override_active': self.store.get('override_until', 0) > self.engine.trusted and self.engine.reason() is None,
                 'offline': self.engine.trusted - self.store.get('child_view_synced', 0) > 75}
+
+    def submit_task(self, task_id, note=''):
+        if not isinstance(task_id, str) or not 1 <= len(task_id) <= 128 or any(ch in task_id for ch in '/\\?# \t\r\n'):
+            raise ValueError('Invalid task identifier')
+        if not isinstance(note, str) or len(note) > 200 or any(ord(ch) < 32 for ch in note):
+            raise ValueError('Invalid task note')
+        clean_note = ' '.join(note.split())
+        response = self.sync.call('POST', f'/api/device/tasks/{task_id}/submit', {'note': clean_note})
+        updated = response.get('task') if isinstance(response, dict) else None
+        with self.guard:
+            cached = dict(self.store.get('child_view') or {})
+            tasks = list(cached.get('tasks') or [])
+            if updated:
+                tasks = [updated if item.get('id') == task_id else item for item in tasks]
+            else:
+                tasks = [{**item, 'status': 'submitted', 'child_note': clean_note} if item.get('id') == task_id else item for item in tasks]
+            cached['tasks'] = tasks
+            self.store.put('child_view', cached)
+            seen_tasks = self.store.get('shown_task_notices', [])
+            if task_id not in seen_tasks:
+                self.store.put('shown_task_notices', [*seen_tasks[-199:], task_id])
+            self.network_wake.set()
+        return response
 
     def request_time(self, minutes, message='', kind='more_time'):
         if type(minutes) is not int or not 1 <= minutes <= 1440:
@@ -559,7 +597,7 @@ class Runtime:
             return
         config = self.config
         self.ipc = TrayIPC(config['ipc_token'], self.status, self.lease,
-                           self.request_time, port=config.get('ipc_port', 17843), lease_status=lambda: self.status(consume=True),
+                           self.request_time, submit_task=self.submit_task, port=config.get('ipc_port', 17843), lease_status=lambda: self.status(consume=True),
                            verify_peer=lambda payload, address: verify_tray_peer(payload, address,
                                port=config.get('ipc_port', 17843), python_exe=config['tray_python'],
                                tray_script=config['tray_script'], tray_config=config['tray_config'],

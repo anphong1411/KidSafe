@@ -27,7 +27,7 @@ from .audit_summary import summarize_audit
 from .database import Database
 from .models import Account, Audit, Batch, Child, ChildTask, Command, Device, DeviceToken, Enrollment, HolidayCredit, RequestNote, Session, TimeDecision, Transfer
 from .qr import qr_svg_data_uri
-from .schemas import AckInput, AllocationInput, ChangePasswordInput, ChildAccountInput, ChildInput, CommandInput, Consent, Enroll, EventBatch, EyeBreakInput, Heartbeat, Login, MoreTimeRequest, PolicyInput, Refresh, TaskCompleteInput, TaskCreateInput, TotpCodeInput, TotpDisableInput, TotpLoginInput, TransferInput, domain
+from .schemas import AckInput, AllocationInput, ChangePasswordInput, ChildAccountInput, ChildInput, CommandInput, Consent, Enroll, EventBatch, EyeBreakInput, Heartbeat, Login, MoreTimeRequest, PolicyInput, Refresh, TaskCompleteInput, TaskCreateInput, TaskSubmitInput, TotpCodeInput, TotpDisableInput, TotpLoginInput, TransferInput, domain
 from .schemas import ChildPasswordInput, DeclineRequest, DOMAIN_INPUT_ERROR, Register, WebRuleChange, website_domain
 from .security import Crypto, canonical, digest, password_hash, password_verify, secret, totp_secret, totp_uri, totp_verify
 
@@ -1527,7 +1527,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "eye_break_enabled": bool(child.eye_break_enabled),
                 "pause_until": child.pause_until if child.pause_until > now() else 0,
                 "requests": requests[-100:], "request_count": len(requests),
-                "request_history": history, "pending_request_count": len(outstanding), "pending_requests": outstanding[:100]}
+                "request_history": history, "pending_request_count": len(outstanding), "pending_requests": outstanding[:100],
+                "submitted_task_count": db.scalar(select(func.count()).select_from(ChildTask).where(ChildTask.child_id == child_id, ChildTask.status == "submitted")) or 0}
 
     def task_view(row: ChildTask):
         return {
@@ -1535,12 +1536,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "child_id": row.child_id,
             "title": crypto.decrypt(row.title_enc),
             "note": crypto.decrypt(row.note_enc) if row.note_enc else "",
+            "child_note": crypto.decrypt(row.child_note_enc) if row.child_note_enc else "",
             "reward_minutes": row.reward_minutes,
             "status": row.status,
             "created_at": row.created_at,
+            "submitted_at": row.submitted_at,
+            "submitted_device_id": row.submitted_device_id,
             "completed_at": row.completed_at,
             "command_id": row.command_id,
         }
+
+    def device_task_view(row: ChildTask):
+        return {
+            "id": row.id,
+            "title": crypto.decrypt(row.title_enc),
+            "note": crypto.decrypt(row.note_enc) if row.note_enc else "",
+            "child_note": crypto.decrypt(row.child_note_enc) if row.child_note_enc else "",
+            "reward_minutes": row.reward_minutes,
+            "status": row.status,
+            "created_at": row.created_at,
+            "submitted_at": row.submitted_at,
+            "completed_at": row.completed_at,
+        }
+
+    async def push_child_view(child_id: str, *, exclude_device_id: str | None = None):
+        with database.session() as db:
+            device_ids = [
+                row.id for row in db.scalars(
+                    select(Device).where(Device.child_id == child_id, Device.revoked == False)
+                )
+                if row.id != exclude_device_id
+            ]
+        for device_id in device_ids:
+            await push(device_id, {"sync_child_view": True})
 
     @app.get("/api/children/{child_id}/tasks")
     def list_tasks(child_id: str, actor=Depends(account), db=Depends(db_session)):
@@ -1549,7 +1577,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [task_view(row) for row in rows]
 
     @app.post("/api/children/{child_id}/tasks", status_code=201)
-    def create_task(child_id: str, body: TaskCreateInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
+    async def create_task(child_id: str, body: TaskCreateInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
         owned(db, actor, child_id, True)
         row = ChildTask(
             id=uid(),
@@ -1562,6 +1590,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         db.add(row)
         audit(db, request, actor, child_id, "create_task", new={"id": row.id, "title": body.title, "reward_minutes": body.reward_minutes})
+        db.commit()
+        await push_child_view(child_id)
         return task_view(row)
 
     @app.post("/api/children/{child_id}/tasks/{task_id}/complete")
@@ -1573,14 +1603,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Không tìm thấy nhiệm vụ.")
         if task.status == "completed":
             return {"task": task_view(task), "duplicate": True}
-        if task.status != "pending":
+        if task.status not in ("pending", "submitted"):
             raise HTTPException(409, "Nhiệm vụ không còn ở trạng thái chờ hoàn thành.")
-        device_query = select(Device).where(Device.child_id == child.id, Device.revoked == False)
+        device = None
         if body.device_id:
-            device_query = device_query.where(Device.id == body.device_id)
-        device = db.scalar(device_query.order_by(Device.last_seen.desc(), Device.id).limit(1))
+            device = db.scalar(select(Device).where(Device.child_id == child.id, Device.revoked == False, Device.id == body.device_id))
+        elif task.submitted_device_id:
+            device = db.scalar(select(Device).where(Device.child_id == child.id, Device.revoked == False, Device.id == task.submitted_device_id))
+        if not device and not body.device_id:
+            device = db.scalar(select(Device).where(Device.child_id == child.id, Device.revoked == False).order_by(Device.last_seen.desc(), Device.id).limit(1))
         if not device:
             raise HTTPException(409, "Cần ghép ít nhất một máy của con trước khi thưởng giờ.")
+        previous_status = task.status
         title = crypto.decrypt(task.title_enc)
         issued = now()
         local = datetime.fromtimestamp(issued, ZoneInfo(json.loads(child.policy)["timezone"]))
@@ -1590,14 +1624,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         task.status = "completed"
         task.completed_at = stamp(issued)
         task.command_id = cmd_row.id
-        audit(db, request, actor, child.id, "complete_task", old={"status": "pending"},
+        audit(db, request, actor, child.id, "complete_task", old={"status": previous_status},
               new={"id": task.id, "title": title, "reward_minutes": task.reward_minutes, "device_id": device.id})
         db.commit()
         await push(device.id)
+        await push_child_view(child.id, exclude_device_id=device.id)
         return {"task": task_view(task), "duplicate": False, "device_id": device.id}
 
     @app.delete("/api/children/{child_id}/tasks/{task_id}")
-    def delete_task(child_id: str, task_id: str, request: Request, actor=Depends(parent), db=Depends(db_session)):
+    async def delete_task(child_id: str, task_id: str, request: Request, actor=Depends(parent), db=Depends(db_session)):
         owned(db, actor, child_id, True)
         task = db.scalar(select(ChildTask).where(ChildTask.id == task_id, ChildTask.child_id == child_id))
         if not task:
@@ -1605,7 +1640,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         old = {"id": task.id, "status": task.status, "reward_minutes": task.reward_minutes}
         db.delete(task)
         audit(db, request, actor, child_id, "delete_task", old=old, new={"deleted": True})
+        db.commit()
+        await push_child_view(child_id)
         return {"deleted": True}
+
+    @app.post("/api/device/tasks/{task_id}/submit")
+    def submit_device_task(task_id: str, body: TaskSubmitInput, request: Request, device=Depends(device_auth), db=Depends(db_session)):
+        from types import SimpleNamespace
+        child = db.get(Child, device.child_id)
+        if not child or child.deleted:
+            raise HTTPException(410, "Child data deleted")
+        task = db.scalar(select(ChildTask).where(ChildTask.id == task_id, ChildTask.child_id == child.id))
+        if not task:
+            raise HTTPException(404, "Không tìm thấy nhiệm vụ.")
+        if task.status == "completed":
+            return {"task": device_task_view(task), "duplicate": True, "already_completed": True}
+        if task.status == "submitted":
+            return {"task": device_task_view(task), "duplicate": True, "already_completed": False}
+        if task.status != "pending":
+            raise HTTPException(409, "Nhiệm vụ không ở trạng thái chờ làm.")
+        title = crypto.decrypt(task.title_enc)
+        task.status = "submitted"
+        task.submitted_at = stamp()
+        task.child_note_enc = crypto.encrypt(body.note) if body.note else ""
+        task.submitted_device_id = device.id
+        audit(db, request, SimpleNamespace(id=f"device:{device.id}"), child.id, "submit_task",
+              old={"status": "pending"},
+              new={"id": task.id, "title": title, "note": body.note, "reward_minutes": task.reward_minutes, "device_id": device.id})
+        db.commit()
+        return {"task": device_task_view(task), "duplicate": False, "already_completed": False}
 
     @app.put("/api/children/{child_id}/eye-break")
     def set_eye_break(child_id: str, body: EyeBreakInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
@@ -1645,9 +1708,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         report = reports(child.id, 1, viewer, db, history_device=device.id)
         history = [{key: item[key] for key in ('ts', 'status', 'requested_minutes', 'reason', 'message', 'granted_minutes') if item.get(key)}
                    for item in report['request_history']]
+        tasks = [device_task_view(row) for row in db.scalars(
+            select(ChildTask).where(ChildTask.child_id == child.id).order_by(ChildTask.created_at.desc(), text("child_tasks.rowid DESC")).limit(50)
+        )]
         return {'name': crypto.decrypt(child.name_enc), 'day': report['through_date'],
                 'top_apps': report['top_apps'], 'top_domains': report['top_domains'],
-                'audit': recent_audits(child.id, viewer, db),
+                'audit': recent_audits(child.id, viewer, db), 'tasks': tasks,
                 'request_history': history, 'last_request': history[0] if history else None,
                 'updated_at': stamp()}
 
