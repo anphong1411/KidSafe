@@ -244,3 +244,26 @@ def test_native_ipc_submit_task_requires_peer_auth():
         assert submitted == [('t1', 'Xong rồi')]
     finally:
         ipc.stop()
+
+
+def test_tray_menu_callbacks_accept_two_args_for_pystray():
+    import ast
+    from pathlib import Path
+    import pystray
+    from PIL import Image
+
+    def two_arg_cb(icon, item):
+        pass
+
+    menu = pystray.Menu(
+        pystray.MenuItem('Hôm nay của em', two_arg_cb, default=True),
+        pystray.MenuItem('Nhiệm vụ của em', two_arg_cb),
+        pystray.MenuItem('Xin thêm giờ', two_arg_cb),
+        pystray.MenuItem('Thoát', two_arg_cb),
+    )
+    assert len(menu.items) == 4
+
+    tree = ast.parse(Path('agent/tray.py').read_text(encoding='utf-8'))
+    funcs = {node.name: len(node.args.args) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    for name in ('open_child', 'open_tasks', 'quit_icon'):
+        assert funcs[name] == 2

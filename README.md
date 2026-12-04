@@ -9,16 +9,14 @@ KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý �
 | Hai máy Windows cùng Wi-Fi hoặc mạng dây | **LAN (3A)**. Một máy chạy máy chủ, máy còn lại dành cho con. |
 | Một máy tính có VirtualBox | **Windows VM (3B)**. Máy chính chạy máy chủ, máy ảo đóng vai máy của con. |
 
-## Tóm tắt các tính năng web
+## Tính năng nổi bật
 
-- **Trang tải (`/download`)**: tải bộ cài Windows x64 và xem hướng dẫn 3 bước.
-- **Đăng ký / Đăng nhập (`/register`, `/login`)**: tài khoản phụ huynh (mật khẩu từ 10 ký tự, hỗ trợ bật xác thực 2 bước TOTP).
-- **Bảng điều khiển phụ huynh (`/app/overview`, `time`, `apps`, `web`, `requests`, `devices`, `quick-control`, `reports`, `privacy`)**:
-  - Đặt hạn mức ngày thường / cuối tuần / ngày lễ, lịch tuần 7×48 (bước 30 phút) và bật nhắc nghỉ mắt **20-20-20**.
-  - Phân 5 nhóm ứng dụng (đối chiếu tên + SHA-256 tính ngay trên trình duyệt), lọc 7 danh mục website + SafeSearch + **Áp dụng mặc định 6–11 tuổi** + tra cứu 235 tên miền mẫu.
-  - Duyệt/từ chối lời xin thêm giờ kèm lý do, giao **Nhiệm vụ & Thưởng giờ**, điều khiển nhanh (Khóa máy ngay, Mở khóa tạm thời, Cộng giờ, Tạm nghỉ 2 giờ).
-  - Xem biểu đồ **7 ngày & 4 tuần**, top ứng dụng/tên miền dùng nhiều và bị chặn, xuất **CSV** hoặc **In / Lưu PDF**, và xem **Nhật ký kiểm toán chi tiết** (ai, lúc nào, IP, giá trị cũ/mới).
-- **Trang minh bạch cho con (`/child`)**: hiển thị tiêu đề KidSafe, số phút còn lại, nhiệm vụ được giao, lịch sử xin giờ, gợi ý nghỉ mắt 20-20-20 và 10 thay đổi gần nhất.
+- **Hạn mức, lịch và nhắc nghỉ mắt.** Đặt giờ dùng máy cho ngày thường, cuối tuần và ngày lễ. Chọn nhiều khung 30 phút cùng lúc, đặt quỹ giải trí riêng và bật nhắc nghỉ mắt 20-20-20.
+- **Quản lý ứng dụng và website.** Chia ứng dụng theo nhóm và chọn tệp `.exe` để KidSafe nhận diện bằng mã băm ngay cả khi tệp bị đổi tên. Với website, ba mẹ có thể chặn theo danh mục hoặc tên miền, bật SafeSearch và áp dụng nhanh bộ lọc cho trẻ 6–11 tuổi. Web báo khi đã lưu thay đổi. KidSafe trên Windows báo cho con khi máy nhận quy tắc lọc mới.
+- **Nhiệm vụ và thưởng giờ.** Trong **Yêu cầu từ con**, ba mẹ giao việc kèm số phút thưởng. Khi máy của con đồng bộ, nhiệm vụ xuất hiện trong **Nhiệm vụ của em**. Con bấm **Con đã làm xong** để báo lại, rồi ba mẹ chọn **Duyệt & Thưởng** trên web.
+- **Xin thêm giờ và điều khiển nhanh.** Con có thể xin thêm thời gian từ app Windows. Ba mẹ duyệt hoặc từ chối kèm lời nhắn, khóa ngay, mở khóa tạm thời, cộng giờ hoặc tạm nghỉ 2 giờ.
+- **Báo cáo và minh bạch.** Xem hoạt động 7 ngày hoặc 4 tuần, ứng dụng và website dùng nhiều hoặc bị chặn, xuất CSV tuần hoặc in/lưu PDF. Con có thể xem thời gian còn lại và các thay đổi liên quan đến mình trong app Windows.
+- **Nhiều thiết bị và bảo mật tài khoản.** Ghép nhiều máy Windows cho một hồ sơ, chia trước phần giờ dùng khi mất mạng, thu hồi thiết bị và bật xác thực 2 bước cho tài khoản phụ huynh.
 
 ## 1. Tải KidSafe trên máy quản lý
 
@@ -159,15 +157,6 @@ Trong menu tài khoản ở góc dưới thanh bên trái trên web phụ huynh,
 | PowerShell báo script bị chặn | Với ZIP của dự án, chọn **Properties → Unblock** nếu có rồi giải nén lại. Trong PowerShell đang dùng, chạy `Set-ExecutionPolicy -Scope Process RemoteSigned` và chạy lại launcher. |
 | Trình duyệt cảnh báo chứng chỉ | Mở đúng URL mà launcher in ra và nhập CA từ đúng thư mục `.runtime\lan` hoặc `.runtime\vm` cho tài khoản Windows đang dùng trình duyệt. |
 | Bộ cài báo không kết nối được máy chủ | Giữ máy chủ đang chạy. Với LAN, kiểm IPv4, mạng Private và quy tắc cổng 8444. Với VM, kiểm NAT và đường về `10.0.2.2:8446`. Tải lại tệp kết nối từ dashboard của đúng máy chủ. |
+| Nhiệm vụ đã lưu trên web nhưng chưa xuất hiện trong VM | Vào **Thiết bị & ghép đôi** và kiểm tra VM đã kết nối đúng hồ sơ. Mở **Nhiệm vụ của em** trong KidSafe trên VM. Nếu máy chủ vẫn chạy từ trước khi cập nhật mã nguồn, khởi động lại bằng cấu hình VM ở bước 3B. Nhiệm vụ đã lưu sẽ đồng bộ, bạn có thể kiểm tra lại ngay trong danh sách của con. |
+| Edge hoặc Chrome vẫn mở được trang vừa bật chặn | Đợi máy con nhận quy tắc. Nếu trình duyệt đang giữ danh sách cũ, mở `edge://policy` hoặc `chrome://policy` trên máy của con, bấm **Reload Policies**, rồi tải lại trang. Có thể giữ nguyên cửa sổ trình duyệt. |
 | Trang tải báo thiếu bộ cài Windows | Đặt `KidSafe-Setup-x64.exe` của bản phát hành vào thư mục `releases` trên máy chủ rồi tải lại trang. Nếu cần tự dựng bộ cài từ mã nguồn, xem [hướng dẫn đóng gói Windows](docs/WINDOWS_SETUP.md#tạo-lại-bộ-cài). |
-
-## Một số tính năng nổi bật của web app
-
-Ngoài các bước cài đặt ở trên, trang web quản lý của KidSafe giúp phụ huynh đồng hành cùng con dễ dàng hơn qua các tính năng sau:
-
-- **Chia quỹ giờ & nhắc nghỉ mắt 20-20-20**: Ba mẹ có thể đặt riêng thời gian dùng máy cho ngày thường, cuối tuần, ngày lễ và phần giờ **Giải trí mỗi ngày**. Khi con dùng hết giờ giải trí, trò chơi và video sẽ tự khóa, nhưng con vẫn tiếp tục học tập được trong phần giờ còn lại. Lịch trong tuần chia gọn theo từng khung 30 phút để bấm chọn nhanh, kèm tùy chọn **nhắc nghỉ mắt 20-20-20** (cứ 20 phút nhắc con nhìn xa 20 giây) giúp bảo vệ mắt cho trẻ nhỏ.
-- **Quản lý ứng dụng theo từng nhóm**: Phân loại phần mềm thành 5 nhóm rõ ràng (**Học tập**, **Trò chơi**, **Xem video & Giải trí**, **Mạng xã hội & Trình duyệt**, và **Chặn hoàn toàn**). Khi thêm ứng dụng, phụ huynh có thể chọn thẳng tệp `.exe` trên máy để KidSafe nhận diện đúng phần mềm đó, tránh trường hợp đổi tên tệp để dùng lén.
-- **Bộ lọc website an toàn**: Cho phép bật hoặc tắt riêng từng nhóm trang web như **Mua sắm**, **Mạng xã hội**, **Trò chơi** hay **Nội dung người lớn** (hồ sơ mới tạo sẽ tự động bật lọc nội dung người lớn và tắt chặn mua sắm). Ngoài ra, ba mẹ có thể bật tìm kiếm an toàn (**SafeSearch**), tự thêm các địa chỉ web muốn chặn riêng, bấm **Áp dụng mặc định 6–11 tuổi** để thiết lập nhanh cho trẻ nhỏ, hoặc tìm thử trong 235 trang web mẫu có sẵn.
-- **Nhiệm vụ thưởng giờ, xin thêm giờ & điều khiển tức thì**: Con có thể gửi lời nhắn xin thêm giờ ngay trên máy của mình để ba mẹ bấm đồng ý hoặc từ chối kèm lời nhắn giải thích. Phụ huynh cũng có thể giao **Nhiệm vụ & Thưởng giờ** (hoàn thành bài tập hoặc việc nhà để được cộng thêm phút), hoặc dùng bảng **Điều khiển nhanh** để **Khóa máy ngay**, **Mở khóa tạm thời** trong ngày, **Cộng thêm giờ**, hay bật **Tạm nghỉ 2 giờ**.
-- **Báo cáo trực quan & minh bạch với con**: Xem biểu đồ thời gian dùng máy trong **7 ngày** và **4 tuần**, biết được những ứng dụng và trang web con vào nhiều nhất hoặc bị chặn nhiều nhất, đồng thời lưu về bảng tính hoặc in thành **PDF**. Mọi thay đổi quy tắc đều được ghi lại rõ ràng để cả phụ huynh và con (qua mục **Xem báo cáo của con**) đều có thể theo dõi minh bạch.
-- **Quản lý nhiều máy & bảo vệ tài khoản phụ huynh**: Hỗ trợ ghép nhiều máy tính cho cùng một hồ sơ con, tự chia trước phần giờ dùng khi máy mất mạng, gỡ/thu hồi máy từ xa, đổi mật khẩu và bật **xác thực 2 bước bằng mã QR** trên điện thoại.

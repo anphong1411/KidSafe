@@ -19,6 +19,7 @@ from agent.policy import verify_envelope
 from agent.storage import Store
 from agent.sync import DeviceSync
 from agent.transport import PinnedHTTPS, HTTPFailure
+from agent.browser_rules import apply_browser_rules, browser_domains, web_policy_notice
 from agent.windows import flush_dns_cache, protect_secret, session_locked_for_pid, unprotect_secret, verify_tray_peer
 from agent.apps import AppMonitor, AppRules
 from agent.app_groups import AppGroups
@@ -33,6 +34,7 @@ class Runtime:
             raise ValueError('Child lab configuration required')
         self.stop = stop or threading.Event()
         self.network_wake = threading.Event()
+        self.policy_wake = threading.Event()
         self.initial_sync = threading.Event()
         self.store = Store(self.config['database'])
         encrypted = self.store.get('credentials_dpapi')
@@ -43,6 +45,8 @@ class Runtime:
         credentials = json.loads(unprotect_secret(base64.b64decode(encrypted))) if encrypted else {}
         self.transport = PinnedHTTPS(self.config['server_url'], self.config['ca_file'], self.config['certificate_pin'])
         self.sync = DeviceSync(self.store, self.transport, credentials, self.config['signing_public_key'])
+        self.sync.policy_wake = self.policy_wake
+        self.sync.network_wake = self.network_wake
         if not encrypted:
             response = self.sync.enroll(self.config['enrollment_code'], self.config['fingerprint'], self.config['device_name'])
             self.sync.persist_credentials()  # Current service identity DPAPI, never child-readable.
@@ -187,6 +191,8 @@ class Runtime:
         with self.guard:
             result = dict(self.snapshot)
             result['child_view'] = self.child_view()
+            if getattr(self, 'browser_rules_revision', None):
+                result['browser_rules_revision'] = self.browser_rules_revision
             if self.explanation:
                 result['explanation'] = {key: self.explanation[key] for key in ('id', 'subject', 'text')}
             if self.command_notices:
@@ -369,8 +375,11 @@ class Runtime:
         if not self.config.get('manage_dns', False):
             return
         script = Path(__file__).resolve().parent / 'scripts' / 'Manage-LabDns.ps1'
-        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Action', action,
-                        '-Snapshot', self.config['dns_snapshot'], '-InterfaceIndices', ','.join(map(str, self.config['dns_interfaces']))], check=True, timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), capture_output=True)
+        args = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Action', action,
+                '-Snapshot', self.config['dns_snapshot'], '-InterfaceIndices', ','.join(map(str, self.config['dns_interfaces']))]
+        if action == 'Apply' and getattr(self, 'dns_v6', None) is None:
+            args.append('-SkipIPv6')
+        subprocess.run(args, check=True, timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), capture_output=True)
 
     def _is_locked_now(self):
         return (
@@ -443,6 +452,7 @@ class Runtime:
                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), capture_output=True)
 
     def restore_network_configuration(self):
+        self.sync_browser_rules(())
         errors = []
         for operation in (self.dns_configuration, self.browser_configuration):
             try:
@@ -452,16 +462,31 @@ class Runtime:
         if errors:
             raise RuntimeError('Could not restore all child-lab network settings; snapshots retained') from errors[0]
 
+    def sync_browser_rules(self, domains):
+        if not self.config.get('manage_browser_doh', False):
+            return
+        rules = browser_domains(domains)
+        if rules == getattr(self, 'browser_rule_domains', None):
+            return
+        if apply_browser_rules(self.config['child_username'], rules, self._log):
+            self.browser_rules_revision = str(uuid.uuid4())
+        self.browser_rule_domains = rules
+
     def network(self):
         # Alternate heartbeat and policy checks on fixed monotonic deadlines.
         start = time.monotonic()
         slot = 0
+        policy_wake = getattr(self, 'policy_wake', None)
         while not self.stop.is_set():
             urgent = self.network_wake.is_set()
             if urgent:
                 self.network_wake.clear()
+            policy_urgent = bool(policy_wake and policy_wake.is_set())
+            if policy_urgent:
+                policy_wake.clear()
             scheduled = time.monotonic() >= start + slot * 30
             try:
+                refreshed = False
                 if scheduled:
                     if slot % 2 == 0:
                         self.sync.heartbeat(self.heartbeat())
@@ -469,6 +494,9 @@ class Runtime:
                             self.initial_sync.set()
                     else:
                         self.sync.refresh_policy(self.policy['version'])
+                        refreshed = True
+                if policy_urgent and not refreshed:
+                    self.sync.refresh_policy(self.policy['version'])
                 if urgent and self.store.get('deletion_generation') is None:
                     self.sync.flush_pending(requests_only=True)
                 view = self.sync.call('GET', '/api/device/child-view')
@@ -526,9 +554,17 @@ class Runtime:
                 self.engine.sync_time(payload)
             elif kind == 'entertainment_usage':
                 self.entertainment.sync_peer_usage(*payload)
+            elif kind == 'sync_policy':
+                if getattr(self.sync, 'policy_wake', None) is None:
+                    wake = getattr(self, 'policy_wake', None)
+                    if wake is not None:
+                        wake.set()
+                    self.network_wake.set()
             elif kind == 'sync_child_view':
-                self.network_wake.set()
+                if getattr(self.sync, 'network_wake', None) is None:
+                    self.network_wake.set()
             elif kind == 'policy':
+                previous_policy = self.policy
                 limit = self.store.get('allocation_limit')
                 if limit and payload['version'] > limit.get('policy_version', 0) and all(payload['allocation'][key] == limit[key] for key in ('weekday_sec', 'weekend_sec')):
                     self.store.put('allocation_limit', None)
@@ -544,6 +580,11 @@ class Runtime:
                         block_doh=self.config.get('block_doh', False),
                     )
                     flush_dns_cache()
+                    self.sync_browser_rules(self.resolver.blocked)
+                    notice = web_policy_notice(previous_policy, payload)
+                    if notice:
+                        self.command_notices.append(notice)
+                    self._log(f"Policy v{payload['version']} applied to DNS resolver ({len(self.policy.get('blocked_domains', []))} blocked domains, block_doh={self.config.get('block_doh', False)})")
                 elif self.dns:
                     self.dns.stop()
                     if self.dns_v6:
@@ -623,6 +664,7 @@ class Runtime:
             self.dns_start()
             self.dns_configuration('Apply')
             self.browser_configuration('Apply')
+            self.sync_browser_rules(self.resolver.blocked)
             monitor = threading.Thread(target=self.apps_worker, daemon=True)
             monitor.start()
             workers.append(monitor)

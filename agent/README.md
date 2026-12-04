@@ -46,6 +46,14 @@ DNS bind `127.0.0.1:53` + `[::1]:53`, UDP/TCP, suffix đúng ranh giới, cache 
 
 Nhánh NC D018 mặc định tắt: thêm `-DisableBrowserDoh` khi cài lab sẽ bật NXDOMAIN canary + endpoint DoH phổ biến và policy Chrome/Edge/Firefox. `Manage-LabBrowserPolicy.ps1` snapshot từng giá trị registry (có/không, kiểu, nội dung) trước sửa, khôi phục khi service dừng/gỡ; không xóa policy khác. Mã dựa trên tài liệu chính thức [Chrome](https://chromeenterprise.google/policies/#DnsOverHttpsMode), [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/DnsOverHttpsMode), [Firefox](https://firefox-admin-docs.mozilla.org/reference/policies/dnsoverhttps/), đối chiếu ngày 2026-11-04. Cần reload/restart trình duyệt và kiểm `chrome://policy`, `edge://policy`, `about:policies` trong lab; chưa khẳng định đã thử bật DoH thật. User thường không được đổi cấu hình adapter; truy vấn trực tiếp `nslookup example.com 8.8.8.8` vẫn có thể vượt proxy vì chưa có WFP/firewall cưỡng chế. Đây là giới hạn đã ghi rõ, không tuyên bố chống đổi DNS hoàn toàn.
 
+## Khi trình duyệt đang mở
+
+Trong cấu hình có quản lý DNS của trình duyệt, [browser_rules.py](browser_rules.py) chuyển danh sách tên miền chặn từ chính sách đã ký thành `URLBlocklist` cho tài khoản con trên Edge và Chrome. Agent vẫn áp dụng chặn miền và SafeSearch qua DNS. Danh sách trình duyệt hỗ trợ tối đa 1.000 mục, và lượt truy cập bị chặn trước bước DNS có thể không xuất hiện trong thống kê DNS. Agent chỉ quản lý danh sách do KidSafe tạo và xóa danh sách đó khi dừng. [Chính sách Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/urlblocklist) · [Chính sách Chrome](https://github.com/chromium/chromium/blob/main/components/policy/resources/templates/policy_definitions/Miscellaneous/URLBlocklist.yaml)
+
+Codex đối chiếu R-F2-03, R-F2-06 và R-F4-02 và kiểm tra Edge đang chạy trên VM. Edge áp dụng danh sách mới sau **Reload Policies** tại `edge://policy`. Edge trên VM vẫn giữ danh sách cũ dù Windows đã chạy làm mới chính sách người dùng. Tải lại tab sau khi cập nhật danh sách. Chưa kiểm chứng hành vi tương đương trên Chrome.
+
+Khi DNS đã áp dụng thay đổi lọc, KidSafe gửi một thông báo Windows qua tray. Đã kiểm tra thông báo lưu trên Chrome qua HTTPS ở cả hai chiều bật và tắt. Kiểm tra logic agent xác nhận chỉ xếp thông báo khi quy tắc lọc thực sự thay đổi.
+
 ## Gỡ và phục hồi
 
 Trong **Thiết bị & ghép đôi**, thu hồi thiết bị khi còn kết nối và chờ xác nhận xóa. Sau đó gỡ KidSafe từ **Settings → Apps → Installed apps** trên máy của con. Nếu đã cài từ mã nguồn, chạy lệnh sau bằng tài khoản quản trị trên máy lab.

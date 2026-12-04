@@ -830,12 +830,24 @@
         syncSwitch(toggle,key==='safesearch' ? updated.safesearch : updated.blocked_categories.includes(key));
       });
       if (domainsChanged) $('#web-domain-tags').innerHTML = webDomainTags(updated.blocked_domains);
-      notice(change.action==='add_domain' && !domainsChanged ? 'Tên miền đã có trong danh sách chặn riêng.' :
-        'Đã lưu bộ lọc. Đang chờ máy của con nhận quy tắc.');
+      notice(webChangeNotice(change, updated, domainsChanged));
       $('#freshness').textContent = 'Cập nhật '+new Date().toLocaleTimeString('vi-VN');
     });
     webSave = save.catch(()=>{});
     return save;
+  }
+
+  function webChangeNotice(change, policy, domainsChanged) {
+    const waiting = ' Máy của con sẽ nhận quy tắc khi đồng bộ.';
+    if (change.action==='category') {
+      const blocked = policy.blocked_categories.includes(change.category);
+      return `Đã ${blocked?'bật':'tắt'} chặn nhóm ${categories[change.category]} trên máy chủ.`+waiting;
+    }
+    if (change.action==='safesearch') {
+      return `Đã ${policy.safesearch?'bật':'tắt'} SafeSearch trên máy chủ.`+waiting;
+    }
+    if (change.action==='add_domain' && !domainsChanged) return 'Tên miền đã có trong danh sách chặn riêng.';
+    return (change.action==='remove_domain' ? 'Đã bỏ chặn riêng tên miền trên máy chủ.' : 'Đã thêm tên miền vào danh sách chặn riêng trên máy chủ.')+waiting;
   }
 
   async function submitWebDomain(form) {
@@ -1484,7 +1496,7 @@
       try {
         const f=new FormData(form);
         await api(base()+'/tasks','POST',{title:String(f.get('title')||'').trim(),note:String(f.get('note')||'').trim(),reward_minutes:Number(f.get('reward_minutes'))});
-        notice('Đã giao nhiệm vụ mới và gửi thông báo tới máy con.');
+        notice('Đã lưu nhiệm vụ. Con sẽ thấy trong Nhiệm vụ của em khi máy đồng bộ.');
         await load();
       } catch(error){ notice(error.message,true); } finally { if(button)button.disabled=false; }
       return;

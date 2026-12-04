@@ -10,8 +10,16 @@ $snapshotPath = [IO.Path]::GetFullPath($Snapshot)
 $policies = @(
     @{Path='SOFTWARE\Policies\Google\Chrome'; Name='DnsOverHttpsMode'; Kind='String'; Value='off'},
     @{Path='SOFTWARE\Policies\Google\Chrome'; Name='BuiltInDnsClientEnabled'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\Google\Chrome'; Name='QuicAllowed'; Kind='DWord'; Value=0},
     @{Path='SOFTWARE\Policies\Microsoft\Edge'; Name='DnsOverHttpsMode'; Kind='String'; Value='off'},
     @{Path='SOFTWARE\Policies\Microsoft\Edge'; Name='BuiltInDnsClientEnabled'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\Microsoft\Edge'; Name='QuicAllowed'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\BraveSoftware\Brave'; Name='DnsOverHttpsMode'; Kind='String'; Value='off'},
+    @{Path='SOFTWARE\Policies\BraveSoftware\Brave'; Name='BuiltInDnsClientEnabled'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\BraveSoftware\Brave'; Name='QuicAllowed'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\CocCoc\Browser'; Name='DnsOverHttpsMode'; Kind='String'; Value='off'},
+    @{Path='SOFTWARE\Policies\CocCoc\Browser'; Name='BuiltInDnsClientEnabled'; Kind='DWord'; Value=0},
+    @{Path='SOFTWARE\Policies\CocCoc\Browser'; Name='QuicAllowed'; Kind='DWord'; Value=0},
     @{Path='SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'; Name='Enabled'; Kind='DWord'; Value=0},
     @{Path='SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'; Name='Locked'; Kind='DWord'; Value=1}
 )

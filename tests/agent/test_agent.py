@@ -333,6 +333,20 @@ def test_dns_safesearch_and_https_hints():
     assert not DNSRecord.parse(resolver.resolve(hints.pack())).rr
 
 
+def test_blocking_platform_domain_also_blocks_streaming_and_api_companions():
+    resolver = Resolver(["youtube.com", "facebook.com"], upstream_query=upstream)
+    for host in (
+        "www.youtube.com", "rr1---sn.googlevideo.com", "i.ytimg.com",
+        "youtubei.googleapis.com", "youtu.be", "yt3.ggpht.com",
+        "static.xx.fbcdn.net",
+    ):
+        assert DNSRecord.parse(resolver.resolve(DNSRecord.question(host).pack())).header.rcode == RCODE.NXDOMAIN
+    for allowed in ("www.google.com", "classroom.google.com", "docs.google.com"):
+        assert DNSRecord.parse(resolver.resolve(DNSRecord.question(allowed).pack())).header.rcode == RCODE.NOERROR
+    resolver.update([])
+    assert DNSRecord.parse(resolver.resolve(DNSRecord.question("rr1---sn.googlevideo.com").pack())).header.rcode == RCODE.NOERROR
+
+
 @pytest.mark.parametrize("tcp", [False, True])
 def test_real_loopback_dns_udp_tcp(tcp):
     proxy = DNSProxy(Resolver(["example.com"], upstream_query=upstream), port=0).start()

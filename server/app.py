@@ -632,7 +632,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "complete": record.deleted and all(d.deleted_ack for d in devices)}
 
     @app.put("/api/children/{child_id}/policy")
-    def write_policy(child_id: str, body: PolicyInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
+    async def write_policy(child_id: str, body: PolicyInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
         child = owned(db, actor, child_id, True)
         expected = request.headers.get("If-Match")
         if expected not in (None, "*", f'"{child.version}"'):
@@ -661,6 +661,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reserve_holidays(db, child, body.model_dump())
         child.policy, child.version = body.model_dump_json(), child.version + 1
         audit(db, request, actor, child_id, "update_policy", old, body.model_dump())
+        db.commit()
+        await push_child_view(child.id, sync_policy=True)
         return {"version": child.version}
 
     @app.get("/api/children/{child_id}/web/domain")
@@ -673,8 +675,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, DOMAIN_INPUT_ERROR) from error
 
     @app.patch("/api/children/{child_id}/web")
-    def update_website_rules(child_id: str, body: WebRuleChange, request: Request,
-                             actor=Depends(parent), db=Depends(db_session)):
+    async def update_website_rules(child_id: str, body: WebRuleChange, request: Request,
+                                   actor=Depends(parent), db=Depends(db_session)):
         child = owned(db, actor, child_id, True)
         policy = PolicyInput.model_validate_json(child.policy).model_dump()
         previous = {key: policy[key] for key in ("blocked_categories", "blocked_domains", "safesearch")}
@@ -705,6 +707,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             policy.update(updated)
             child.policy, child.version = json.dumps(policy, ensure_ascii=False), child.version + 1
             audit(db, request, actor, child.id, "update_web_rules", previous, updated)
+            db.commit()
+            await push_child_view(child.id, sync_policy=True)
         return {"version": child.version, **updated}
 
     @app.get("/api/web/catalog")
@@ -738,7 +742,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.post("/api/children/{child_id}/web/preset-6-11")
-    def apply_web_preset(child_id: str, request: Request, actor=Depends(parent), db=Depends(db_session)):
+    async def apply_web_preset(child_id: str, request: Request, actor=Depends(parent), db=Depends(db_session)):
         child = owned(db, actor, child_id, True)
         policy = PolicyInput.model_validate_json(child.policy).model_dump()
         previous = {key: policy[key] for key in ("blocked_categories", "blocked_domains", "safesearch")}
@@ -750,6 +754,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             policy.update(updated)
             child.policy, child.version = json.dumps(policy, ensure_ascii=False), child.version + 1
             audit(db, request, actor, child.id, "apply_web_preset_6_11", previous, updated)
+            db.commit()
+            await push_child_view(child.id, sync_policy=True)
         return {"version": child.version, **updated}
 
     @app.post("/api/children/{child_id}/enroll-codes", status_code=201)
@@ -1559,7 +1565,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "completed_at": row.completed_at,
         }
 
-    async def push_child_view(child_id: str, *, exclude_device_id: str | None = None):
+    async def push_child_view(child_id: str, *, exclude_device_id: str | None = None, sync_policy: bool = False):
+        payload = {"sync_child_view": True}
+        if sync_policy:
+            payload["sync_policy"] = True
         with database.session() as db:
             device_ids = [
                 row.id for row in db.scalars(
@@ -1568,7 +1577,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if row.id != exclude_device_id
             ]
         for device_id in device_ids:
-            await push(device_id, {"sync_child_view": True})
+            await push(device_id, payload)
 
     @app.get("/api/children/{child_id}/tasks")
     def list_tasks(child_id: str, actor=Depends(account), db=Depends(db_session)):

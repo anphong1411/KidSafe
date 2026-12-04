@@ -41,13 +41,37 @@ def matches(domain, rule):
 
 SAFESEARCH = {"www.google.com": "forcesafesearch.google.com", "google.com": "forcesafesearch.google.com", "www.google.com.vn": "forcesafesearch.google.com", "google.com.vn": "forcesafesearch.google.com", "www.bing.com": "strict.bing.com", "bing.com": "strict.bing.com", "www.youtube.com": "restrict.youtube.com", "youtube.com": "restrict.youtube.com", "m.youtube.com": "restrict.youtube.com", "youtubei.googleapis.com": "restrict.youtube.com"}
 DOH_ENDPOINTS = frozenset({"dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "dns.quad9.net", "dns.nextdns.io", "doh.opendns.com", "use-application-dns.net"})
+COMPANION_DOMAINS = {
+    "youtube.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com", "youtu.be", "youtube-nocookie.com", "yt3.ggpht.com"),
+    "youtubekids.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com", "yt3.ggpht.com"),
+    "music.youtube.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com"),
+    "facebook.com": ("fbcdn.net", "fbsbx.com"),
+    "messenger.com": ("fbcdn.net", "fbsbx.com"),
+    "instagram.com": ("cdninstagram.com", "fbcdn.net"),
+    "tiktok.com": ("tiktokcdn.com", "tiktokv.com", "tiktokcdn-us.com", "byteoversea.com"),
+    "x.com": ("twimg.com",),
+    "twitter.com": ("twimg.com",),
+    "netflix.com": ("nflxvideo.net", "nflximg.net", "nflxext.com"),
+    "twitch.tv": ("ttvnw.net", "jtvnw.net"),
+    "roblox.com": ("rbxcdn.com",),
+    "discord.com": ("discordapp.com", "discordapp.net"),
+}
+
+
+def _expand_blocked(blocked_domains):
+    expanded = set()
+    for item in blocked_domains:
+        rule = normalize_domain(item)
+        expanded.add(rule)
+        expanded.update(COMPANION_DOMAINS.get(rule, ()))
+    return frozenset(expanded)
 
 
 class Resolver:
     def __init__(self, blocked_domains=(), upstream=("1.1.1.1", 53), *, safesearch=True, block_doh=False, timeout=2, on_query=None, upstream_query=None, cache_size=2048, dynamic_block=None):
         if upstream[0] in ("127.0.0.1", "::1") and upstream[1] == 53:
             raise ValueError("Upstream cannot loop back to local port 53")
-        self.blocked = frozenset(normalize_domain(d) for d in blocked_domains)
+        self.blocked = _expand_blocked(blocked_domains)
         self.upstream = upstream
         self.safesearch, self.block_doh, self.timeout = safesearch, block_doh, timeout
         self.on_query = on_query or (lambda domain, blocked: None)
@@ -57,7 +81,7 @@ class Resolver:
         self.lock = threading.Lock()
 
     def update(self, blocked_domains=(), upstream=None, *, safesearch=None, block_doh=None):
-        new_blocked = frozenset(normalize_domain(d) for d in blocked_domains)
+        new_blocked = _expand_blocked(blocked_domains)
         if upstream is not None and upstream[0] in ("127.0.0.1", "::1") and upstream[1] == 53:
             raise ValueError("Upstream cannot loop back to local port 53")
         with self.lock:

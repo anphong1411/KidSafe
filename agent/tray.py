@@ -14,6 +14,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from urllib.request import Request, urlopen
 
+from agent.browser_rules import refresh_user_policy
+
 
 def _log(message):
     try:
@@ -104,9 +106,14 @@ def run(config_path):
         lambda minutes, message, kind='more_time': request('/request-time', {'minutes': minutes, 'message': message, 'kind': kind}),
         submit_task=lambda task_id, note='': request('/submit-task', {'task_id': task_id, 'note': note}),
     )
-    def open_child(icon, item, tab=None):
+    def open_child(icon, item):
         try:
-            child_window.show(tab=tab)
+            child_window.show()
+        except RuntimeError:
+            icon.notify('Chưa mở được cửa sổ KidSafe của em. Hãy nhờ ba mẹ kiểm tra lại nhé.', 'KidSafe · Thông báo')
+    def open_tasks(icon, item):
+        try:
+            child_window.show(tab='tasks')
         except RuntimeError:
             icon.notify('Chưa mở được cửa sổ KidSafe của em. Hãy nhờ ba mẹ kiểm tra lại nhé.', 'KidSafe · Thông báo')
     def quit_icon(icon, item):
@@ -128,7 +135,7 @@ def run(config_path):
                 raise OSError('Windows could not display or update the KidSafe tray icon')
     icon = VisibleIcon("KidSafe", image, "KidSafe đang hoạt động", pystray.Menu(
         pystray.MenuItem("Hôm nay của em", open_child, default=True),
-        pystray.MenuItem("Nhiệm vụ của em", lambda ic, it: open_child(ic, it, tab='tasks')),
+        pystray.MenuItem("Nhiệm vụ của em", open_tasks),
         pystray.MenuItem("Xin thêm giờ", open_child),
         pystray.MenuItem("Thoát (agent cũng dừng)", quit_icon),
     ))
@@ -139,6 +146,8 @@ def run(config_path):
         explanation_ack = None
         decision_ack = None
         task_notice_ack = None
+        browser_rules_revision = None
+        browser_refresh_retry = 0
         previous_notice_windows = set()
         failures = 0
         tip_failures = 0
@@ -184,6 +193,11 @@ def run(config_path):
                 except OSError as error:
                     child_window.update({})
                     failures += 1
+                    if browser_rules_revision and failures in (3, 8):
+                        try:
+                            refresh_user_policy()
+                        except OSError as policy_error:
+                            _log(f"browser policy refresh deferred: {policy_error}")
                     if failures == 1 or failures % 10 == 0:
                         _log(f"lease error ({failures}): {error}")
                     ensure_service_started()
@@ -192,6 +206,15 @@ def run(config_path):
                         break
                     stop.wait(1)
                     continue
+                revision = response.get("browser_rules_revision")
+                if revision and revision != browser_rules_revision and time.monotonic() >= browser_refresh_retry:
+                    try:
+                        refresh_user_policy()
+                    except OSError as error:
+                        _log(f"browser policy refresh failed: {error}")
+                        browser_refresh_retry = time.monotonic() + 5
+                    else:
+                        browser_rules_revision = revision
                 reason = response.get("reason")
                 child_view = response.get('child_view', {})
                 child_window.update(child_view)

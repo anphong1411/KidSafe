@@ -28,6 +28,8 @@ class DeviceSync:
         self.incoming = queue.Queue(maxsize=1000)
         self.stop_event = threading.Event()
         self.token_lock = threading.RLock()
+        self.policy_wake = None
+        self.network_wake = None
 
     def enroll(self, code, fingerprint, name):
         response = self.transport.request("POST", "/api/device/enroll", {"code": code, "fingerprint": fingerprint, "name": name})
@@ -121,7 +123,15 @@ class DeviceSync:
                             continue
                         if message.get("server_time"):
                             self.incoming.put(("time", datetime.fromisoformat(message["server_time"].replace("Z", "+00:00")).timestamp()), timeout=2)
+                        if message.get("sync_policy"):
+                            if self.policy_wake is not None:
+                                self.policy_wake.set()
+                            if self.network_wake is not None:
+                                self.network_wake.set()
+                            self.incoming.put(("sync_policy", True), timeout=2)
                         if message.get("sync_child_view"):
+                            if self.network_wake is not None:
+                                self.network_wake.set()
                             self.incoming.put(("sync_child_view", True), timeout=2)
                         for envelope in message.get("commands", []):
                             self.incoming.put(("command", verify_command(envelope, self.public_key)), timeout=2)
