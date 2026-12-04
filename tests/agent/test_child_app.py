@@ -15,6 +15,8 @@ from test_agent import store, policy, engine
 
 def runtime(store, policy):
     result = Runtime.__new__(Runtime)
+    result.network_wake = threading.Event()
+    result.initial_sync = threading.Event()
     result.store, result.policy, result.guard = store, policy, threading.RLock()
     result.engine, clock = engine(store, policy)
     result.entertainment = EntertainmentCounter(store)
@@ -24,19 +26,21 @@ def runtime(store, policy):
 
 def test_native_request_queues_exact_duration_and_metadata_atomically(store, policy):
     app, clock = runtime(store, policy)
-    assert app.request_time(5) == {'queued': True, 'offline': True}
+    assert app.request_time(23, 'Con cần làm bài tập.') == {'queued': True, 'offline': True}
     batch = store.batch()[1]
-    assert len(batch) == 1 and batch[0]['type'] == 'unlock_request' and batch[0]['duration_sec'] == 300
+    assert len(batch) == 1 and batch[0]['type'] == 'unlock_request' and batch[0]['duration_sec'] == 1380
+    assert store.batch(include_notes=True)[1]['request_notes'] == {'0': 'Con cần làm bài tập.'}
     assert len(batch[0]) == 7 and batch[0]['child_id'] == 'c1'
     request = store.get('time_request')
-    assert request['minutes'] == 5 and request['ts'] == batch[0]['ts']
+    assert request['minutes'] == 23 and request['ts'] == batch[0]['ts']
     assert app.request_time(10) == {'queued': False, 'pending': True}
     assert len(store.batch()[1]) == 1
     store.put('child_view', {'day':request['day'],'last_request':{'ts':request['ts'],'status':'acknowledged'}})
     assert app.child_view()['request']['status'] == 'acknowledged'
     assert app.request_time(10)['queued']
-    for invalid in [True,0,30,'15']:
+    for invalid in [True,0,1441,'15']:
         with pytest.raises(ValueError): app.request_time(invalid)
+    with pytest.raises(ValueError): app.request_time(10, 'x' * 201)
 
 
 def test_native_local_quota_and_entertainment_are_real_counters(store, policy):
@@ -53,6 +57,24 @@ def test_native_local_quota_and_entertainment_are_real_counters(store, policy):
     assert app.child_view()['offline'] is False
     store.put('child_view',{'day':'2000-01-01','name':'An','top_apps':[{'subject':'old.exe','value':90}]})
     assert app.child_view()['top_apps'] == []
+
+
+def test_weekday_holiday_credit_extra_time_and_warning_thresholds(store, policy):
+    from test_agent import command, step
+    app, clock = runtime(store, {**policy, 'weekday_quota_sec':7200, 'weekend_quota_sec':9000,
+                                 'allocation':{'weekday_sec':7200, 'weekend_sec':9000},
+                                 'holiday_dates':['2026-11-04'], 'holiday_credit_sec':{'2026-11-04':1800}})
+    assert app.engine.budget('2026-11-05') == 7200
+    assert app.engine.budget('2026-11-07') == 9000
+    assert app.engine.budget() == 9000
+    grant = command(app.engine, 'add_time', seconds=23 * 60)
+    assert app.engine.command(grant) and not app.engine.command(grant)
+    assert presentation(app.child_view())['remaining'] == 'Còn 173 / 173 phút'
+    for threshold in (600, 300, 60):
+        with store.transaction() as db:
+            db.execute('INSERT OR REPLACE INTO usage VALUES (?,?,0)', ('2026-11-04',10380-threshold-1))
+        assert step(app.engine, clock)['warnings'] == [threshold]
+        assert not step(app.engine, clock)['warnings']
 
 
 def test_decision_notification_is_durable_and_history_available_offline(store, policy):
@@ -72,20 +94,36 @@ def test_decision_notification_is_durable_and_history_available_offline(store, p
 
 def test_native_ipc_minutes_stay_behind_peer_authentication():
     received=[]
-    ipc=TrayIPC('x'*40,lambda:{},lambda value:None,lambda m:received.append(m) or {'queued':True},port=0,verify_peer=lambda payload,address:payload.get('pid')==123)
+    ipc=TrayIPC('x'*40,lambda:{},lambda value:None,lambda m, note:received.append((m, note)) or {'queued':True},port=0,verify_peer=lambda payload,address:payload.get('pid')==123)
     ipc.start()
     try:
-        for payload,status in [({'pid':999,'minutes':5},403),({'pid':123,'minutes':True},400),({'pid':123,'minutes':20},400),({'pid':123,'minutes':5},200)]:
+        for payload,status in [({'pid':999,'minutes':5},403),({'pid':123,'minutes':True},400),({'pid':123,'minutes':1441},400),({'pid':123,'minutes':23,'message':'Bài tập'},200)]:
             connection=http.client.HTTPConnection('127.0.0.1',ipc.server.server_address[1],timeout=3)
             connection.request('POST','/request-time',json.dumps(payload),{'Authorization':'Bearer '+'x'*40})
             response=connection.getresponse();response.read();assert response.status==status;connection.close()
-        assert received==[5]
+        assert received==[(23,'Bài tập')]
     finally: ipc.stop()
+
+
+def test_parent_lock_notice_can_be_cancelled_and_does_not_repeat_after_sign_in():
+    from agent.tray import LockWarning
+    displayed = []
+    warning = LockWarning(displayed.append)
+    assert not warning.should_lock('parent_lock', 7200, False, 0)
+    assert not warning.should_lock(None, 7200, False, 1)
+    assert displayed == ['parent_lock', None]
+    assert not warning.should_lock('parent_lock', 7200, False, 2)
+    assert warning.should_lock('parent_lock', 7200, False, 4)
+    assert not warning.should_lock('parent_lock', 7200, True, 5)
+    assert warning.should_lock('parent_lock', 7200, False, 6)
+    assert displayed == ['parent_lock', None, 'parent_lock', None]
+    assert warning.should_lock('outside_schedule', 7200, False, 7)
 
 
 def test_child_window_friendly_view_model_and_no_false_zero():
     assert presentation({})['remaining'] == 'Đang chờ KidSafe…'
     assert minutes(1)==1 and minutes(0)==0
+    assert presentation({'remaining_sec':7199,'budget_sec':7200})['remaining'] == 'Còn 119 phút 59 giây / 120 phút'
     view=presentation({'remaining_sec':61,'entertainment_remaining_sec':120,'name':'An',
                        'audit':[{'icon':'unlock','message':'Ba mẹ đã mở khóa máy.','ts':'2026-11-07T01:00:00+00:00'}]})
     assert view['remaining']=='Còn 2 phút' and '🔓' in view['audit'] and '08:00 07/11' in view['audit']
@@ -115,6 +153,7 @@ def test_native_cache_retention_runs_when_server_is_offline(store, policy):
             self.set()
             return True
     app.stop = OneLoop()
+    app.network_wake = app.stop
     app.heartbeat = lambda: {}
     def offline(_): raise OSError('offline')
     app.sync.heartbeat = offline
@@ -141,6 +180,7 @@ def test_heartbeat_cadence_excludes_network_work(store, policy, monkeypatch):
 
     monkeypatch.setattr('agent.runtime.time.monotonic', lambda: elapsed)
     app.stop = StopAfterThreeBeats()
+    app.network_wake = app.stop
     app.heartbeat = lambda: {}
     app.sync.heartbeat = send
     app.sync.refresh_policy = lambda version: checks.append(elapsed)

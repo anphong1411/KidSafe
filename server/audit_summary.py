@@ -15,11 +15,13 @@ QUOTAS = {
 MESSAGES = {
     "command_lock": ("lock", "Bố mẹ đã gửi lệnh khóa máy."),
     "command_unlock": ("unlock", "Bố mẹ đã gửi lệnh mở khóa tạm thời."),
+    "command_normal": ("clock", "Bố mẹ đã đưa máy về chế độ bình thường theo lịch và hạn mức."),
     "create_child": ("settings", "Bố mẹ đã tạo hồ sơ cho con."),
     "create_child_account": ("settings", "Bố mẹ đã tạo tài khoản đăng nhập cho con."),
     "reset_child_password": ("settings", "Bố mẹ đã làm mới mật khẩu đăng nhập của con."),
     "parental_consent": ("device", "Bố mẹ đã tạo mã ghép đôi cho máy của con."),
     "revoke_device": ("lock", "Bố mẹ đã thu hồi quyền kết nối của một máy."),
+    "purge_revoked_device": ("device", "Bố mẹ đã xóa bản ghi thiết bị đã thu hồi khỏi danh sách."),
     "budget_transfer_requested": ("clock", "Bố mẹ đã yêu cầu chuyển phần giờ sử dụng giữa các máy."),
     "allocate_unreserved_budget": ("clock", "Bố mẹ đã cấp thêm phần giờ có thể dùng khi máy mất mạng."),
     "return_budget_requested": ("clock", "Bố mẹ đã yêu cầu một máy trả lại phần giờ được giữ."),
@@ -121,10 +123,13 @@ def _app_changes(old, new):
 
 def summarize_audit(action, old, new):
     if action == "decline_time_request":
-        return "clock", "Ba mẹ chưa đồng ý cho thêm giờ. " + (new or {}).get("reason", "")
+        reason = (new or {}).get("reason", "").strip()
+        return "clock", f"Ba mẹ chưa đồng ý cho thêm giờ. {reason}" if reason else "Ba mẹ chưa đồng ý cho thêm giờ."
     if action == "command_add_time":
         seconds = (new or {}).get("seconds", 900)
-        return "unlock", f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} sử dụng."
+        reason = (new or {}).get("reason", "").strip()
+        base = f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} sử dụng."
+        return "unlock", f"{base} Lý do: {reason}" if reason else base
     if action in MESSAGES:
         return MESSAGES[action]
     if action not in ("update_policy", "update_web_rules"):

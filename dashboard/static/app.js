@@ -154,17 +154,22 @@
   }
   function scheduleRefresh() {
     clearTimeout(timer);
+    const delay=['devices','quick-control','requests'].includes(document.body.dataset.view)?5000:15000;
     timer=setTimeout(()=>{
       if(document.hidden||$('#modal')?.open) scheduleRefresh();
       else if(document.body.dataset.view==='apps') refreshGroupUsage();
       else load({background:true});
-    },15000);
+    },delay);
   }
   const stamp = (s) => s ? new Date(typeof s === 'number' ? s*1000 : s).toLocaleString('vi-VN') : 'Chưa kết nối';
   const categories = {education:'Giáo dục',entertainment:'Giải trí',social:'Mạng xã hội',games:'Trò chơi',age_inappropriate:'Không phù hợp lứa tuổi (nội dung người lớn)',shopping:'Mua sắm',unclassified:'Chưa phân loại'};
-  const titles = {lock:'Khóa ngay',unlock:'Mở khóa tạm thời',add_time:'Cộng 15 phút',reduce_budget:'Đổi phần chia offline',delete_data:'Xóa dữ liệu'};
+  const titles = {lock:'Khóa ngay',unlock:'Mở khóa tạm thời',normal:'Quay lại bình thường',add_time:'Cộng thêm giờ',reduce_budget:'Đổi phần chia offline',delete_data:'Xóa dữ liệu'};
   function commandTitle(type, seconds=900) {
     return type==='add_time' ? 'Cộng '+minutes(seconds) : titles[type]||type;
+  }
+  function commandStatus(command) {
+    const label = command.ack ? 'Máy đã xác nhận' : command.expired ? 'Hết hạn · Chưa có xác nhận' : 'Chờ máy xác nhận';
+    return `<span class="state ${command.ack?'online':''}">${label}</span>`;
   }
   function notice(text,error=false) { if($('#notice')) { $('#notice').textContent=text; $('#notice').className=error?'error':''; } }
   async function api(path, method='GET', body, headers={}) {
@@ -180,12 +185,19 @@
     return data;
   }
   const base = () => 'children/'+document.body.dataset.child;
+  function writePolicy(scope, changes, endpoint=base()+'/policy') {
+    return api(endpoint,'PUT',{...scope.policy,...changes},{'If-Match':'"'+scope.version+'"'});
+  }
   const row = (left,right,small='') => `<div class="row"><div class="row-name">${esc(left)}${small?`<small>${esc(small)}</small>`:''}</div><div class="num">${right}</div></div>`;
   const panel = (name,content,extra='')=>`<section class="panel"><div class="panel-heading"><h2>${esc(name)}</h2>${extra}</div>${content}</section>`;
   const empty = (text) => `<p class="empty">${esc(text)}</p>`;
   const list = (items,unit) => items.length?items.map(r=>row(r.subject,esc(unit(r.value)))).join(''):empty('Chưa có hoạt động được đồng bộ.');
   function dayKey() {return new Intl.DateTimeFormat('en-CA',{timeZone:state.policy?.timezone||'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
-  function quota() {const date=new Date(),weekday=new Intl.DateTimeFormat('en-US',{timeZone:state.policy.timezone,weekday:'short'}).format(date);return state.policy[['Sat','Sun'].includes(weekday)?'weekend_quota_sec':'weekday_quota_sec'];}
+  function quota() {
+    const weekday = new Intl.DateTimeFormat('en-US',{timeZone:state.policy.timezone,weekday:'short'}).format(new Date());
+    const dayOff = ['Sat','Sun'].includes(weekday) || (state.policy.holiday_dates || []).includes(dayKey());
+    return state.policy[dayOff ? 'weekend_quota_sec' : 'weekday_quota_sec'];
+  }
   function online(device) {return device.last_seen && Date.now()/1000-device.last_seen<120;}
   function commandButtons(device) {return `<div class="actions"><button data-command="add_time" data-device="${esc(device.id)}">+ 15 phút</button><button data-command="unlock" data-device="${esc(device.id)}">Mở khóa</button><button data-command="lock" data-device="${esc(device.id)}">Khóa ngay</button></div>`;}
   function deviceRows(controls=true) {return state.devices.length?state.devices.map(d=>`<div class="row"><div class="row-name"><h3>${esc(d.name)}</h3><span class="state ${online(d)?'online':''}">${d.revoked?'Đã thu hồi':online(d)?'Đang kết nối':'Chưa kết nối'}</span><small>Lần cuối: ${esc(stamp(d.last_seen))} · Quy tắc ${d.reported_policy_version===state.version?'đã nhận':'đang chờ nhận'} · Phần giữ: ${minutes(d.allocation.weekday_sec)} ngày thường / ${minutes(d.allocation.weekend_sec)} cuối tuần</small></div>${controls&&!d.revoked?commandButtons(d):''}</div>`).join(''):empty('Chưa có máy của con. Tạo mã ghép đôi để thêm máy.');}
@@ -207,17 +219,38 @@
 
 
   function quickTargetStatus() {
-    const select=$('#quick-device'), target=$('#quick-target-status');
+    const select=$('#quick-device'), target=$('#quick-target-status'), normalBtn=$('#quick-normal-btn');
     if(!select||!target)return;
     const device=state.devices.find(d=>d.id===select.value&&!d.revoked);
     select.title=device?.name||'';
-    target.innerHTML=device?`<span class="state ${online(device)?'online':''}">${online(device)?'Đang kết nối (Online)':'Chưa kết nối (Offline)'}</span><span class="caption">Lần cuối: ${esc(stamp(device.last_seen))}</span>`:'';
+    if(!device){target.innerHTML='';if(normalBtn)normalBtn.disabled=true;return;}
+    const mode=device.control_mode||'normal';
+    const pendingText=device.control_pending?' · Chờ máy xác nhận':'';
+    const modeLabel=mode==='lock'?'Đang khóa bởi phụ huynh':mode==='unlock'?'Mở khóa tạm thời (đến hết hôm nay · giữ nguyên quỹ giờ)':'Theo lịch & hạn mức bình thường';
+    const modeClass=mode==='lock'?'danger':mode==='unlock'?'online':'';
+    target.innerHTML=`<span class="state ${online(device)?'online':''}">${online(device)?'Đang kết nối (Online)':'Chưa kết nối (Offline)'}</span><span class="state ${modeClass}">${modeLabel}${pendingText}</span><span class="caption">Lần cuối: ${esc(stamp(device.last_seen))}</span>`;
+    if(normalBtn){
+      normalBtn.disabled=false;
+      normalBtn.className=mode==='normal'?'soft-button':'primary';
+    }
   }
   function quickControlView() {
     const devices=state.devices.filter(d=>!d.revoked), child=esc(document.body.dataset.child);
-    const target=devices.length?`<div class="quick-target"><label for="quick-device">Thiết bị mục tiêu<select id="quick-device" aria-describedby="quick-target-status">${devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${online(d)?'Online':'Offline'}</option>`).join('')}</select></label><div id="quick-target-status" class="quick-target-status" aria-live="polite"></div></div>`:`<div class="pairing-empty"><p>Chưa có thiết bị của con. Tạo mã ghép đôi và kết nối máy trước khi gửi lệnh.</p><select disabled aria-label="Thiết bị mục tiêu"><option>Chọn máy cần điều khiển...</option></select><a class="soft-button" href="/app/devices?child=${child}">Đến trang ghép đôi →</a></div>`;
-    const cards=[['lock','Khóa máy ngay','Yêu cầu máy nghỉ ngay.','Khóa máy ngay','danger'],['unlock','Mở khóa tạm thời','Mở khóa ngay lập tức, bỏ qua lịch','Mở khóa','primary'],['clock','Cộng thêm 15 phút','Cộng giờ, giữ lịch.','+15 phút','primary add-time']];
-    return `<div class="stack">${panel('Chọn thiết bị điều khiển',target)}<div class="quick-control-grid">${cards.map(([symbol,title,description,label,style],i)=>`<section class="panel quick-action-card"><div class="quick-card-icon">${icon(symbol)}</div><h2>${title}</h2><p>${description}</p><button class="${style}" data-quick-command="${['lock','unlock','add_time'][i]}" ${devices.length?'':'disabled'}>${label}</button></section>`).join('')}</div><p class="caption quick-explanation">Lệnh được gửi đến máy đang chọn. Máy offline nhận lệnh còn hiệu lực khi kết nối lại. Mở khóa tạm thời kết thúc khi bấm Khóa máy ngay hoặc sang ngày mới. Quy tắc chặn ứng dụng và website vẫn áp dụng. Nếu Windows đang khóa, con cần tự đăng nhập lại.</p>${panel('Trạng thái lệnh gần đây',state.commands?.length?state.commands.slice(0,6).map(c=>row(commandTitle(c.type,c.payload?.seconds),`<span class="state ${c.ack?'online':''}">${c.ack?'Máy đã xác nhận':'Chờ máy xác nhận'}</span>`,`${state.devices.find(d=>d.id===c.device_id)?.name||'Thiết bị'} · ${stamp(c.created)}`)).join(''):empty('Chưa có lệnh được gửi.'))}</div>`;
+    const used=state.today.normal_seconds ?? state.today.total_seconds ?? 0;
+    const limit=quota()+(state.today.extra_granted_seconds||0);
+    const remaining=Math.max(0,limit-used);
+    const extra=state.today.exception_seconds?.[dayKey()]||0;
+    const pendingExtra=state.today.pending_extra_seconds||0;
+    const target=devices.length
+      ? `<div class="quick-target"><label for="quick-device">Thiết bị mục tiêu<select id="quick-device" aria-describedby="quick-target-status">${devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${online(d)?'Online':'Offline'}</option>`).join('')}</select></label><div id="quick-target-status" class="quick-target-status" aria-live="polite"></div><div class="quick-normal-action"><button type="button" id="quick-normal-btn" class="soft-button" data-quick-command="normal">Quay lại bình thường</button><span class="caption">Hủy Khóa ngay / Mở khóa tạm thời và áp lại lịch + giờ còn lại</span></div></div>`
+      : `<div class="pairing-empty"><p>Chưa có thiết bị của con. Tạo mã ghép đôi và kết nối máy trước khi gửi lệnh.</p><select disabled aria-label="Thiết bị mục tiêu"><option>Chọn máy cần điều khiển...</option></select><a class="soft-button" href="/app/devices?child=${child}">Đến trang ghép đôi →</a></div>`;
+    const quotaBar=`<div class="quick-quota-bar"><div class="quick-quota-head"><div><span class="caption">Thời gian còn lại hôm nay (quỹ giờ bình thường)</span><div class="quick-quota-nums"><strong>Còn ${shortTime(remaining)}</strong><span> / Tổng ${shortTime(limit)}</span></div></div><div class="quick-quota-meta"><span>Đã dùng bình thường: <strong>${shortTime(used)}</strong></span>${extra?`<span>Giờ ngoại lệ (không trừ quỹ): <strong>${shortTime(extra)}</strong></span>`:''}${pendingExtra?`<span>Đang chờ máy nhận: <strong>+${shortTime(pendingExtra)}</strong></span>`:''}</div></div>${quotaProgress(used,limit)}</div>`;
+    const presets=[5,10,15,30,60].map(m=>`<button type="button" class="quick-preset${m===15?' active':''}" data-preset-minutes="${m}">+${m}p</button>`).join('');
+    const addCard=`<section class="panel quick-action-card quick-add-card"><div class="quick-card-icon">${icon('clock')}</div><h2>Cộng thêm giờ</h2><p>Cộng vào quỹ giờ hôm nay, vẫn giữ lịch và quy tắc chặn.</p><div class="quick-presets" role="group" aria-label="Mức thời gian gợi ý">${presets}</div><div class="quick-add-fields"><label><span>Số phút thêm (1–1440)</span><input id="quick-add-minutes" type="number" min="1" max="1440" step="1" value="15" inputmode="numeric" ${devices.length?'':'disabled'}></label><label><span>Lý do cho con (tùy chọn)</span><input id="quick-add-reason" type="text" maxlength="200" placeholder="Ví dụ: Thưởng con làm xong bài..." ${devices.length?'':'disabled'}></label></div><button id="quick-add-submit" class="primary add-time" data-quick-command="add_time" ${devices.length?'':'disabled'}>Cộng +15 phút</button></section>`;
+    const basicCards=[['lock','Khóa máy ngay','KidSafe báo cho con trước khi khóa màn hình.','Khóa máy ngay','danger'],['unlock','Mở khóa tạm thời','Cho phép dùng máy đến hết ngày. Nếu đang ở màn hình khóa, con đăng nhập lại vào Windows.','Mở khóa','primary']];
+    const cardsHtml=basicCards.map(([symbol,title,description,label,style],i)=>`<section class="panel quick-action-card"><div class="quick-card-icon">${icon(symbol)}</div><h2>${title}</h2><p>${description}</p><button class="${style}" data-quick-command="${['lock','unlock'][i]}" ${devices.length?'':'disabled'}>${label}</button></section>`).join('')+addCard;
+    const cmdRows=commandHistory(8);
+    return `<div class="stack">${panel('Chọn thiết bị & trạng thái hôm nay',target+quotaBar)}<div class="quick-control-grid">${cardsHtml}</div><p class="caption quick-explanation">Mở khóa tạm thời không trừ vào quỹ giờ bình thường còn lại (thời gian dùng trong lúc mở khóa được tính riêng là giờ ngoại lệ). Sau khi dùng Khóa máy ngay hoặc Mở khóa tạm thời, bấm «Quay lại bình thường» để đưa máy về lại lịch và quỹ giờ hôm nay. Quy tắc chặn ứng dụng và website vẫn áp dụng.</p>${panel('Trạng thái lệnh gần đây',cmdRows)}</div>`;
   }
   function toolsSummary() {
     const stats=state.policyStats, child=esc(document.body.dataset.child);
@@ -248,7 +281,7 @@
   const shortDays = ['T2','T3','T4','T5','T6','T7','CN'];
   const quotaNames = {weekday:'weekday_quota_sec',weekend:'weekend_quota_sec',entertainment:'entertainment_quota_sec'};
   const quotaError = 'Thời gian giải trí không được vượt quá tổng hạn mức dùng máy trong ngày';
-  const slotTime = slot => slot === 48 ? '23:59' : String(Math.floor(slot/2)).padStart(2,'0') + (slot%2 ? ':30' : ':00');
+  const slotTime = slot => String(Math.floor(slot/2)).padStart(2,'0') + (slot%2 ? ':30' : ':00');
   const dayMinutes = slots => slots.filter(Boolean).length * 30;
   const dayTotal = value => value === 1440 ? '24g' : `${Math.floor(value/60)}g ${String(value%60).padStart(2,'0')}p`;
 
@@ -257,19 +290,87 @@
     const quotaForm = `<form id="quota-form"><div class="form-grid quota-grid">
       ${[['weekday','Ngày thường · phút'],['weekend','Cuối tuần · phút'],['entertainment','Giải trí mỗi ngày · phút']].map(([name,label]) => `<label><span>${label}</span><input name="${name}" type="number" min="0" max="1440" step="any" required value="${state.policy[quotaNames[name]]/60}" ${name==='entertainment'?'aria-describedby="quota-error"':''}></label>`).join('')}
     </div><p class="quota-note">Lưu ý: Hạn mức sử dụng trong ngày (Ngày thường / Cuối tuần) đã bao gồm cả thời gian Giải trí mỗi ngày ở trong đó. Khi dùng hết quỹ giải trí, các nhóm ứng dụng Trò chơi và Xem video sẽ tự động khóa, nhưng con vẫn có thể dùng máy cho mục đích Học tập trong thời gian còn lại.</p><p id="quota-error" class="quota-error" role="alert" hidden></p><div class="actions"><button class="primary">Lưu hạn mức</button></div></form>`;
+    const holidays = (state.policy.holiday_dates || []).map(day => holidayField(day)).join('');
+    const holidayForm = `<form id="holiday-form"><p>Ngày ba mẹ chọn sẽ dùng hạn mức cuối tuần. Lịch mở máy vẫn theo thứ trong tuần.</p>
+      <div id="holiday-fields">${holidays || holidayField('')}</div>
+      <div class="actions"><button type="button" data-add-holiday>Thêm ngày</button><button class="primary" type="submit">Lưu ngày lễ</button></div></form>`;
     const weekActions = `<div class="actions schedule-actions"><button data-action="schedule-all">Cho phép cả tuần</button><button data-action="schedule-none">Tắt cả tuần</button></div>`;
+    const timeOptions = (start, end, selected) => Array.from({length:end-start+1},(_,index)=>{
+      const slot = start+index;
+      return `<option value="${slot}" ${slot===selected?'selected':''}>${slotTime(slot)}</option>`;
+    }).join('');
+    const rangeForm = `<form id="schedule-range-form" class="schedule-range">
+      <h3>Chỉnh nhiều khung giờ</h3>
+      <fieldset><legend>Chọn ngày</legend><div class="schedule-range-days">
+        ${scheduleDays.map((day,index)=>`<label class="check"><input type="checkbox" name="day" value="${index}">${day}</label>`).join('')}
+      </div></fieldset>
+      <div class="form-grid"><label>Từ giờ<select name="start">${timeOptions(0,47,16)}</select></label>
+        <label>Đến giờ<select name="end">${timeOptions(1,48,36)}</select></label></div>
+      <p id="schedule-range-message" role="status"></p>
+      <div class="actions"><button type="submit" value="allow">Cho phép khung giờ</button><button type="submit" value="block">Khóa khung giờ</button></div>
+    </form>`;
     const hourLabels = [0,12,24,36,48].map(slot => `<span class="schedule-hour${slot===48?' schedule-end':''}" data-mark="${slot}">${slotTime(slot)}</span>`).join('');
     const rows = state.scheduleDraft.map((slots,day) => `<div class="schedule-line schedule-day"><span class="schedule-day-label">${shortDays[day]}</span>${slots.map((on,slot) => {
       const range = slotTime(slot)+' - '+slotTime(slot+1);
-      return `<button type="button" data-day="${day}" data-slot="${slot}" aria-pressed="${on}" title="${range}" aria-label="${scheduleDays[day]}, ${range}"></button>`;
+      return `<button type="button" data-day="${day}" data-slot="${slot}" tabindex="${day===0&&slot===0?0:-1}" aria-pressed="${on}" title="${range}" aria-label="${scheduleDays[day]}, ${range}"></button>`;
     }).join('')}<span class="schedule-total" data-total-day="${day}">${dayTotal(dayMinutes(slots))}</span></div>`).join('');
-    const schedule = `<p class="schedule-note">Chọn khung giờ cho phép mở máy. Con có thể bật máy bất kỳ lúc nào trong khung giờ màu xanh, nhưng tổng thời gian dùng thực tế không vượt quá Hạn mức ngày ở trên.</p>
-      <div class="schedule-scroll" tabindex="0" role="region" aria-label="Lịch sử dụng trong tuần"><div id="schedule" class="schedule-grid"><div class="schedule-line schedule-hours">${hourLabels}</div>${rows}</div></div>
+    const schedule = `${rangeForm}<p class="schedule-note" id="schedule-help">Mỗi ô là 30 phút. Dùng phím mũi tên để di chuyển và phím cách để đổi một ô. Lưu lịch sau khi chỉnh.</p>
+      <div class="schedule-scroll" role="region" aria-label="Lịch sử dụng trong tuần" aria-describedby="schedule-help"><div id="schedule" class="schedule-grid"><div class="schedule-line schedule-hours">${hourLabels}</div>${rows}</div></div>
       <div class="schedule-legend"><span><i class="swatch" aria-hidden="true"></i>Được phép sử dụng</span><span><i class="swatch swatch-locked" aria-hidden="true"></i>Khung giờ khóa máy</span></div>
       <div id="schedule-warning" class="schedule-warning" role="status" hidden></div>
       <button class="primary" data-action="save-schedule">Lưu lịch sử dụng</button>`;
-    return `<div class="stack time-settings">${panel('Hạn mức dùng chung',quotaForm)}${panel('Lịch sử dụng trong tuần',schedule,weekActions)}</div>`;
+    return `<div class="stack time-settings">${panel('Hạn mức dùng chung',quotaForm)}${panel('Ngày lễ của con',holidayForm)}${panel('Lịch sử dụng trong tuần',schedule,weekActions)}</div>`;
   }
+
+  function holidayField(day) {
+    return `<div class="actions"><label>Ngày lễ<input type="date" name="holiday" value="${esc(day)}"></label>
+      <button type="button" data-remove-holiday>Bỏ ngày</button></div>`;
+  }
+
+  function applyScheduleRange(form, allowed) {
+    const data = new FormData(form);
+    const days = data.getAll('day').map(Number);
+    const start = Number(data.get('start')), end = Number(data.get('end'));
+    const feedback = $('#schedule-range-message');
+    const error = !days.length ? 'Chọn ít nhất một ngày.' : end<=start ? 'Chọn giờ kết thúc sau giờ bắt đầu.' : '';
+    feedback.classList.toggle('error',Boolean(error));
+    if (error) {
+      feedback.textContent = error;
+      (days.length ? form.elements.end : form.querySelector('[name="day"]')).focus();
+      return;
+    }
+    days.forEach(day=>state.scheduleDraft[day].fill(allowed,start,end));
+    $('#schedule').querySelectorAll('button[data-day]').forEach(button=>{
+      button.setAttribute('aria-pressed',String(state.scheduleDraft[button.dataset.day][button.dataset.slot]));
+    });
+    validateTimeSettings();
+    feedback.textContent = `Đã ${allowed?'cho phép':'khóa'} ${slotTime(start)}–${slotTime(end)} cho ${days.length} ngày trong bản chỉnh sửa. Bấm Lưu lịch sử dụng để áp dụng.`;
+  }
+
+  document.addEventListener('focusin',event=>{
+    if (!event.target.matches('#schedule button[data-day]')) return;
+    $('#schedule button[tabindex="0"]')?.setAttribute('tabindex','-1');
+    event.target.tabIndex = 0;
+  });
+  document.addEventListener('keydown',event=>{
+    const slot = event.target.closest('#schedule button[data-day]');
+    const offsets = {ArrowLeft:[0,-1], ArrowRight:[0,1], ArrowUp:[-1,0], ArrowDown:[1,0]};
+    if (!slot || !Object.hasOwn(offsets,event.key)) return;
+    event.preventDefault();
+    const [dayOffset,slotOffset] = offsets[event.key];
+    const day = Number(slot.dataset.day)+dayOffset, index = Number(slot.dataset.slot)+slotOffset;
+    $(`#schedule [data-day="${day}"][data-slot="${index}"]`)?.focus();
+  });
+
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-add-holiday]')) {
+      $('#holiday-fields').insertAdjacentHTML('beforeend',holidayField(''));
+      $('#holiday-fields').lastElementChild.querySelector('input').focus();
+    } else if (event.target.closest('[data-remove-holiday]')) {
+      event.target.closest('.actions').remove();
+      $('[data-add-holiday]').focus();
+    }
+  });
 
   function quotaDraft(form) {
     return Object.fromEntries(Object.entries(quotaNames).map(([name,key]) => [key,Math.round(form.elements[name].valueAsNumber*60)]));
@@ -313,7 +414,7 @@
     const scope = state;
     const endpoint = base()+'/policy';
     const save = timeSave.then(async () => {
-      const result = await api(endpoint,'PUT',{...scope.policy,...changes});
+      const result = await writePolicy(scope,changes,endpoint);
       Object.assign(scope.policy,changes);
       scope.version = result.version;
       if (state === scope && $('#quota-form')) notice('Đã lưu quy tắc. Đang chờ máy của con nhận và áp dụng.');
@@ -549,7 +650,7 @@
       const changes = {app_groups:{...scope.policy.app_groups,[key]:updated}};
       const assignedNames = new Set(Object.values(changes.app_groups).flatMap(group=>group.apps.map(app=>app.name.toLowerCase())));
       changes.entertainment_apps = (legacy??scope.policy.entertainment_apps).filter(name=>!assignedNames.has(name.toLowerCase()));
-      const result = await api(base()+'/policy','PUT',{...scope.policy,...changes});
+      const result = await writePolicy(scope,changes);
       Object.assign(scope.policy,changes);
       scope.version = result.version;
       if (scope===state && card.isConnected) {
@@ -745,21 +846,33 @@
       button.disabled = false;
     }
   }
+  function commandHistory(limit) {
+    if (state.commandsError) return empty('Chưa tải được trạng thái lệnh. Bấm Làm mới để thử lại.');
+    const commands = (state.commands || []).slice(0,limit);
+    return commands.length ? commands.map(command=>{
+      const reason = command.payload?.reason ? ` · Lý do: ${command.payload.reason}` : '';
+      const device = state.devices.find(item=>item.id===command.device_id)?.name || 'Thiết bị';
+      return row(commandTitle(command.type,command.payload?.seconds),commandStatus(command),`${device} · ${stamp(command.created)}${reason}`);
+    }).join('') : empty('Chưa có lệnh được gửi.');
+  }
+
   function requestsView() {
     const all=new Map();
     for(const r of [...(state.week.request_history || state.week.requests),...pendingRequests()])all.set(r.device_id+'-'+r.ts,r);
     const requests=[...all.values()].sort((a,b)=>b.ts.localeCompare(a.ts));
-    const labels={sent:'Đã đồng ý · Chờ máy xác nhận',acknowledged:'Máy đã nhận giờ',declined:'Không đồng ý'};
+    const labels={sent:'Đã đồng ý · Chờ máy xác nhận',acknowledged:'Máy đã nhận giờ',declined:'Không đồng ý',expired:'Hết hạn · Chưa có xác nhận'};
+    const expired = new Set((state.commands || []).filter(command=>command.expired).map(command=>command.id));
     const content=requests.length?requests.map(r=>{
       const target='data-device="'+esc(r.device_id)+'" data-request="'+esc(r.ts)+'"';
       const minutes=r.requested_minutes??15;
-      const controls=labels[r.status]
-        ? `<span class="state">${labels[r.status]}</span>${r.reason?`<p>${esc(r.reason)}</p>`:''}`
-        : `<div><label>Lý do (tùy chọn)<select data-decision-reason><option value="">Không kèm lý do</option><option>Đã đến giờ nghỉ.</option><option>Em cần chuẩn bị cho buổi học.</option><option>Để em hoàn thành việc đang làm.</option></select></label>
-          <div class="actions"><button data-command="add_time" ${target}>Đồng ý +${minutes} phút</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
-      return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút</h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small></div><div>${controls}</div></div>`;
+      const status = r.status==='sent' && expired.has(r.command_id) ? 'expired' : r.status;
+      const controls=labels[status]
+        ? `<span class="state">${labels[status]}</span>${r.reason?`<p class="decision-reason-note">Lời nhắn: ${esc(r.reason)}</p>`:''}`
+        : `<div class="request-decision-controls"><label>Gợi ý nhanh (tùy chọn)<select data-decision-preset><option value="">Chọn mẫu hoặc tự nhập bên dưới...</option><option value="Đã đến giờ nghỉ.">Đã đến giờ nghỉ.</option><option value="Em cần chuẩn bị cho buổi học.">Em cần chuẩn bị cho buổi học.</option><option value="Để em hoàn thành việc đang làm.">Để em hoàn thành việc đang làm.</option><option value="Con đã hoàn thành bài tập hôm nay.">Con đã hoàn thành bài tập hôm nay.</option></select></label><label>Lời nhắn / giải thích gửi con (tùy chọn)<input type="text" maxlength="200" data-decision-reason placeholder="Nhập lý do đồng ý hoặc giải thích vì sao chưa thể thêm giờ..."></label>
+          <div class="actions"><button class="primary" data-command="add_time" ${target}>Đồng ý +${minutes} phút</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
+      return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút</h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small>${r.message ? `<p>Lời con nhắn: ${esc(r.message)}</p>` : ''}</div><div>${controls}</div></div>`;
     }).join(''):empty('Chưa có yêu cầu xin thêm giờ.');
-    return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${panel('Lệnh đã gửi',state.commands?.length?state.commands.map(c=>row(commandTitle(c.type,c.payload?.seconds),`<span class="state ${c.ack?'online':''}">${c.ack?'Máy đã xác nhận':'Chờ máy xác nhận'}</span>`,stamp(c.created))).join(''):empty('Chưa có lệnh được gửi.'))}</div>`;
+    return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${panel('Lệnh đã gửi',commandHistory())}</div>`;
   }
   function devicesView() {
     const childApp = '<p>Sau khi ghép đôi, con mở KidSafe trên máy Windows để xem thời gian, hoạt động trong ngày và xin thêm giờ.</p><p>Con không cần tài khoản web. Bấm biểu tượng KidSafe ở khay hệ thống để mở lại màn hình Hôm nay của em.</p>';
@@ -767,8 +880,22 @@
       <button type="button" data-action="pairing-profile">Tải tệp kết nối</button>
       <a class="soft-button" href="/download" hx-boost="false">Bộ cài Windows ↗</a>
       ${state.devices.some(d=>!d.revoked)?'<button data-action="allocation">Đổi phần chia offline</button>':''}</div>`;
-    const revoke = state.devices.filter(d=>!d.revoked).map(d=>row(d.name,`<button class="danger" data-revoke="${esc(d.id)}">Thu hồi</button>`)).join('');
-    return `<div class="stack">${panel('Máy của con',deviceRows()+actions)}${panel('App KidSafe của con',childApp)}${panel('Thu hồi thiết bị',revoke||empty('Chưa có thiết bị để thu hồi.'))}</div>`;
+    const revoke = state.devices.map(d => {
+      if (!d.revoked) return row(d.name,`<button class="danger" data-revoke="${esc(d.id)}">Thu hồi</button>`);
+      if (!d.deleted_ack) return row(d.name,'','Đã thu hồi · Chờ máy xác nhận xóa dữ liệu');
+      const {effective_date,previous_weekday_sec,previous_weekend_sec} = d.allocation;
+      if (effective_date>dayKey() && (previous_weekday_sec || previous_weekend_sec)) {
+        return row(d.name,'','Máy đã xác nhận xóa · Có thể bỏ khỏi danh sách từ ngày kế tiếp');
+      }
+      return row(d.name,`<button class="danger" data-purge-device="${esc(d.id)}" data-device-name="${esc(d.name)}">Xóa khỏi danh sách</button>`,'Máy đã xác nhận xóa dữ liệu');
+    }).join('');
+    const awaitingReturn = state.devices.some(d => d.revoked && !d.deleted_ack && (d.allocation.weekday_sec || d.allocation.weekend_sec));
+    const budgetHelp = awaitingReturn
+      ? '<p>Máy đã thu hồi vẫn giữ phần giờ từng được chia. Cho máy cũ kết nối để xác nhận xóa dữ liệu và trả giờ. Phần giờ trả lại dùng được từ ngày kế tiếp.</p>'
+      : '';
+    const childName = $('#child-select option:checked')?.textContent || 'hồ sơ đang chọn';
+    const deleteProfile = `<p>Xóa vĩnh viễn hồ sơ <strong>${esc(childName)}</strong> và toàn bộ dữ liệu trên server; các máy đang ghép sẽ nhận lệnh xóa dữ liệu cục bộ.</p><button type="button" class="danger" data-action="delete-child">Xóa hồ sơ &amp; dữ liệu của con</button>`;
+    return `<div class="stack">${panel('Máy của con',deviceRows()+budgetHelp+actions)}${panel('App KidSafe của con',childApp)}${panel('Thu hồi & xóa thiết bị',revoke||empty('Chưa có thiết bị để thu hồi.'))}${panel('Xóa hồ sơ con',deleteProfile)}</div>`;
   }
 
   function reportsView() {
@@ -874,9 +1001,31 @@
       <button type="submit" class="primary child-request-button" ${canSend?'':'disabled'}>Gửi bố mẹ</button>
     </form>`);
   }
+  function syncAddTimePreset(value) {
+    const mins=Number.parseInt(value,10);
+    const valid=Number.isInteger(mins)&&mins>=1&&mins<=1440;
+    document.querySelectorAll('.quick-preset').forEach(btn=>btn.classList.toggle('active',valid&&Number(btn.dataset.presetMinutes)===mins));
+    const submit=$('#quick-add-submit');
+    if(submit)submit.textContent=valid?`Cộng +${mins} phút`:'Cộng thêm giờ';
+  }
+  async function refreshDeletionStatus() {
+    const label = $('#deletion-status');
+    if (!label) return;
+    try {
+      const {pending_devices:count} = await api('children/deletions');
+      if (!label.isConnected) return;
+      const message = count ? `Còn ${count} máy chưa xác nhận xóa dữ liệu cục bộ. Máy mất kết nối cần đồng bộ lại.` :
+        'Hiện không có máy nào đang chờ xác nhận xóa dữ liệu của hồ sơ đã xóa.';
+      if (label.textContent!==message) label.textContent = message;
+    } catch {
+      if (label.isConnected) label.textContent = 'Chưa kiểm tra được xác nhận từ các máy. Bấm Làm mới để thử lại.';
+    }
+  }
   async function load({background=false}={}) {
     if(background&&(loading||backgroundRefreshBlocked())){scheduleRefresh();return;}
     const selectedQuick=$('#quick-device')?.value;
+    const draftAdd=background?{minutes:$('#quick-add-minutes')?.value,reason:$('#quick-add-reason')?.value}:null;
+    const draftRequests=background?Object.fromEntries([...document.querySelectorAll('.row [data-decision-reason]')].map(el=>{const btn=el.closest('.row')?.querySelector('[data-request]');return btn?[btn.dataset.device+'-'+btn.dataset.request,el.value]:null;}).filter(Boolean)):null;
     clearTimeout(timer);
     if(location.pathname.startsWith('/app/')) {
       document.body.dataset.view=location.pathname.split('/').pop();
@@ -885,11 +1034,15 @@
     const view=document.body.dataset.view, child=document.body.dataset.child, screen=$('#screen');
     if(!view||view==='login'||!screen)return;
     const sequence=++loadSequence;
+    if(view==='privacy')refreshDeletionStatus();
     if(!child) {
       loading=false;
       updateSidebarRequests();
       screen.innerHTML=view==='child'?panel('Chưa có hồ sơ','<p>Nhờ bố mẹ tạo hồ sơ cho em nhé.</p>'):panel('Bắt đầu cùng con',`<p>Thêm hồ sơ, đặt lịch phù hợp rồi ghép máy của con. Mỗi con có hạn mức dùng chung cho các thiết bị.</p><button class="primary" data-action="add-child">Thêm hồ sơ đầu tiên</button>`);
-      screen.removeAttribute('aria-busy');return;
+      screen.removeAttribute('aria-busy');
+      if($('#freshness'))$('#freshness').textContent='Chưa chọn hồ sơ';
+      if(view==='privacy')scheduleRefresh();
+      return;
     }
     loading=true;
     const scope='children/'+child;
@@ -903,7 +1056,7 @@
       if(!current())return;
       const next={policy:p.policy,policyStats:p.stats,version:p.version,devices,today,week,audit,childAccount};
       if(['requests','quick-control'].includes(view)) {
-        try{next.commands=await api(scope+'/commands');}catch{next.commands=[];}
+        try{next.commands=await api(scope+'/commands');}catch{next.commandsError=true;}
       }
       if(!current())return;
       // A control can receive focus while the network request is in flight.
@@ -913,10 +1066,21 @@
       screen.innerHTML=renderers[view]();
       if(week) updateSidebarRequests(week.pending_request_count ?? pendingRequests().length);
       if(selectedQuick&&[...($('#quick-device')?.options||[])].some(option=>option.value===selectedQuick))$('#quick-device').value=selectedQuick;
+      if(draftAdd){
+        if($('#quick-add-minutes')&&draftAdd.minutes!=null){$('#quick-add-minutes').value=draftAdd.minutes;syncAddTimePreset(draftAdd.minutes);}
+        if($('#quick-add-reason')&&draftAdd.reason!=null)$('#quick-add-reason').value=draftAdd.reason;
+      }
+      if(draftRequests){
+        document.querySelectorAll('.row [data-decision-reason]').forEach(el=>{
+          const btn=el.closest('.row')?.querySelector('[data-request]');
+          const key=btn?btn.dataset.device+'-'+btn.dataset.request:'';
+          if(key&&key in draftRequests&&draftRequests[key])el.value=draftRequests[key];
+        });
+      }
       quickTargetStatus();
       if(view==='time')validateTimeSettings();
       screen.removeAttribute('aria-busy');
-      if(['overview','quick-control','requests','reports','child','apps'].includes(view))scheduleRefresh();
+      if(['overview','devices','quick-control','requests','reports','child','apps','privacy'].includes(view))scheduleRefresh();
       if($('#freshness'))$('#freshness').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN');
     } catch(error) {
       if(!current())return;
@@ -929,7 +1093,15 @@
       if(sequence===loadSequence)loading=false;
     }
   }
-  async function savePolicy(changes){await api(base()+'/policy','PUT',{...state.policy,...changes});notice('Đã lưu quy tắc. Đang chờ máy của con nhận và áp dụng.');await load();}
+  async function savePolicy(changes) {
+    const scope = state;
+    const result = await writePolicy(scope,changes);
+    if(state!==scope)return;
+    Object.assign(scope.policy,changes);
+    scope.version = result.version;
+    notice('Đã lưu quy tắc. Đang chờ máy của con nhận và áp dụng.');
+    await load();
+  }
   function modal(title,body,kind=''){sidebarOpen(false);const dialog=$('#modal');dialog.classList.toggle('audit-modal',kind==='audit');$('#modal-content').innerHTML=`<h2 id="modal-title">${esc(title)}</h2>${body}`;if(!dialog.open)dialog.showModal();$('#modal input')?.focus();}
   function childAccountDialog() {
     const username = state.childAccount?.username;
@@ -972,26 +1144,54 @@
 
   function showPairingCode(result, started) {
     const code = result.code.slice(0,4)+'-'+result.code.slice(4);
+    const childScope = document.body.dataset.child;
+    const knownIds = new Set((state.devices || []).map(d => d.id));
+    const share = result.available_share;
+    const noShare = share && !share.weekday_sec && !share.weekend_sec;
     $('#modal-content').innerHTML = `<h2 id="modal-title">Mã ghép đôi 8 ký tự</h2>
       <div class="pairing-code-box"><div class="enroll-code" id="pairing-code">${esc(code)}</div>
       <p id="pairing-countdown"></p><button type="button" data-action="enroll" hidden>Tạo mã mới</button></div>
       <p class="caption pairing-code-help">Chọn tệp kết nối và nhập mã này trong bộ cài trên máy của con.</p>
+      ${share ? `<p>Phần giờ còn để cấp cho lần ghép này: ${minutes(share.weekday_sec)} ngày thường, ${minutes(share.weekend_sec)} cuối tuần.
+        ${noShare ? 'Máy mới sẽ khóa khi con đăng nhập nếu chưa được cấp giờ. Nếu đang cài lại trên cùng máy, hãy kiểm tra phần giờ mà lần ghép trước còn giữ.' : ''}</p>` : ''}
       <button type="button" data-action="pairing-profile">Tải tệp kết nối</button>
       <p id="pairing-file-message" role="alert"></p>`;
     const dialog = $('#modal'), timerLabel = $('#pairing-countdown'), codeLabel = $('#pairing-code');
     const deadline = started + result.expires_in*1000;
+    let checking = false;
+    const stopAll = () => { clearInterval(interval); clearInterval(poll); };
     const update = () => {
-      if (!dialog.open||!timerLabel.isConnected) { clearInterval(interval); return; }
+      if (!dialog.open||!timerLabel.isConnected) { stopAll(); return; }
       const seconds = Math.max(0,Math.ceil((deadline-performance.now())/1000));
       const text = seconds ? 'Mã hết hạn sau '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+' phút' : 'Mã đã hết hạn';
       if (timerLabel.textContent!==text) timerLabel.textContent = text;
       if (seconds===0) {
-        clearInterval(interval);
+        stopAll();
         codeLabel.textContent = '';
         codeLabel.hidden = true;
         timerLabel.nextElementSibling.hidden = false;
       }
     };
+    const poll = setInterval(async () => {
+      if (!dialog.open || !codeLabel.isConnected || checking || document.body.dataset.child !== childScope) return;
+      checking = true;
+      try {
+        const devices = await api('children/' + childScope + '/devices');
+        const paired = devices.find(d => !knownIds.has(d.id));
+        if (paired && dialog.open && codeLabel.isConnected) {
+          stopAll();
+          $('#modal-content').innerHTML = `<h2 id="modal-title">Đã kết nối thiết bị</h2>
+            <p class="pairing-code-help">Thiết bị <strong>${esc(paired.name)}</strong> đã ghép đôi thành công.</p>
+            ${!paired.allocation.weekday_sec && !paired.allocation.weekend_sec ? '<p>Máy vừa ghép chưa được chia giờ. Ba mẹ có thể đổi phần chia trong Thiết bị hoặc cộng giờ cho hôm nay trong Điều khiển nhanh.</p>' : ''}
+            <div class="actions"><button type="button" class="primary" data-action="close-modal">Xong</button></div>`;
+          load();
+        }
+      } catch {
+        // Keep waiting until timeout or manual refresh.
+      } finally {
+        checking = false;
+      }
+    }, 2000);
     const interval = setInterval(update,250);
     update();
     dialog.querySelector('.dialog-close')?.focus();
@@ -1019,7 +1219,7 @@
     accountMenu(false,true);
     if(!document.body.dataset.child){notice('Hãy chọn hồ sơ của con trước.');return;}
     const name=$('#child-select option:checked')?.textContent||'hồ sơ đang chọn';
-    modal('Xóa toàn bộ dữ liệu của con',`<form id="delete-child-confirm"><p>Bạn đang xóa dữ liệu của <strong>${esc(name)}</strong>.</p><p>Dữ liệu trên server sẽ bị xóa và lệnh xóa được gửi đến agent. Máy đang offline sẽ xử lý khi kết nối lại. Việc này không thể hoàn tác.</p><div class="dialog-actions"><button type="button" data-action="cancel-delete">Hủy</button><button type="submit" class="danger primary">Xóa toàn bộ dữ liệu của con</button></div></form>`);
+    modal('Xóa hồ sơ và dữ liệu của con',`<form id="delete-child-confirm"><p>Hồ sơ <strong>${esc(name)}</strong> và dữ liệu đã lưu trên máy chủ sẽ bị xóa. Các máy của con cần kết nối để nhận lệnh xóa dữ liệu cục bộ.</p><p>Việc này không thể hoàn tác.</p><div class="dialog-actions"><button type="button" data-action="cancel-delete">Hủy</button><button type="submit" class="danger primary">Xóa toàn bộ dữ liệu của con</button></div></form>`);
     $('#modal [data-action="cancel-delete"]').focus();
   }
   async function deleteChild() {
@@ -1033,10 +1233,15 @@
     history.replaceState(null,'','/app/'+document.body.dataset.view);
     $('#child-select option[value="'+CSS.escape(id)+'"]')?.remove();
     if($('#child-select'))$('#child-select').value='';
+    if($('#freshness'))$('#freshness').textContent='Chưa chọn hồ sơ';
+    document.querySelectorAll('#navigation a[href*="?child="]').forEach(link=>link.href=link.pathname);
     document.querySelectorAll('#account-menu [data-action="show-audit"],#account-menu [data-action="delete-child"]').forEach(b=>b.disabled=true);
     $('.child-preview')?.setAttribute('href','/child');
-    $('#screen').innerHTML=panel('Đã xóa dữ liệu trên server',`<p>Còn ${result.pending_devices.length} máy chờ xác nhận xóa dữ liệu cục bộ.</p><a class="soft-button" href="/app/overview">Về danh sách hồ sơ →</a>`);
-    notice('Đã gửi yêu cầu xóa đến các máy.');
+    $('#screen').innerHTML=panel('Đã xóa hồ sơ và dữ liệu trên máy chủ',`<p>${result.pending_devices.length
+      ? `Còn ${result.pending_devices.length} máy chờ xác nhận xóa dữ liệu cục bộ.`
+      : 'Không có máy nào cần xác nhận thêm.'}</p><div class="actions"><a class="soft-button" href="/app/privacy">Theo dõi xác nhận xóa</a><a class="soft-button" href="/app/overview">Về Tổng quan</a></div>`);
+    notice('');
+    refreshDeletionStatus();
     state={};
   }
   async function sendCommand(button) {
@@ -1044,16 +1249,26 @@
     const deviceId=button.dataset.device||$('#quick-device')?.value;
     const device=state.devices.find(d=>d.id===deviceId&&!d.revoked);
     if(!device)throw Error('Hãy chọn một máy chưa bị thu hồi.');
+    const quickCard=button.closest('.quick-add-card');
+    let extraMinutes;
+    let reason=(button.closest('.row')?.querySelector('[data-decision-reason]')?.value||'').trim();
+    if(type==='add_time'&&quickCard){
+      const raw=quickCard.querySelector('#quick-add-minutes')?.value||'';
+      const parsed=Number(raw);
+      if(!Number.isInteger(parsed)||parsed<1||parsed>1440)throw Error('Nhập số phút cộng thêm hợp lệ (từ 1 đến 1440 phút).');
+      extraMinutes=parsed;
+      reason=(quickCard.querySelector('#quick-add-reason')?.value||'').trim();
+    }
     button.disabled=true;
     const key=button.dataset.request?'request-'+deviceId+'-'+button.dataset.request:crypto.randomUUID();
-    const reason=button.closest('.row')?.querySelector('[data-decision-reason]')?.value||'';
     if(type==='decline'){
       await api(base()+'/requests/decline','POST',{device_id:deviceId,request_ts:button.dataset.request,reason});
       notice('Đã lưu phản hồi. Con sẽ nhận khi máy đồng bộ.');
       await load();
       return;
     }
-    const command=await api(base()+'/commands','POST',{device_id:deviceId,type,...(reason?{reason}:{})},{'Idempotency-Key':key.slice(0,128)});
+    const payload={device_id:deviceId,type,...(extraMinutes!==undefined?{minutes:extraMinutes}:{}),...(reason?{reason}:{})};
+    const command=await api(base()+'/commands','POST',payload,{'Idempotency-Key':key.slice(0,128)});
     notice('Đã gửi '+commandTitle(type,command.payload?.seconds).toLowerCase()+' đến '+device.name+'. Đang chờ thiết bị xác nhận.');
     await load();
     if($('#quick-device')){$('#quick-device').value=deviceId;quickTargetStatus();}
@@ -1076,7 +1291,9 @@
       items[next]?.focus();
     }else if(event.key==='Tab')accountMenu(false,true);
   });
+  document.addEventListener('close',event=>{if(event.target?.id==='modal'&&document.body.dataset.view==='devices')load({background:true});},true);
   document.addEventListener('submit',async event=>{const form=event.target;if(!form.id||form.method==='dialog')return;event.preventDefault();
+    if(form.id==='schedule-range-form'){applyScheduleRange(form,event.submitter?.value!=='block');return;}
     if(form.id==='web-domain-form'){await submitWebDomain(form);return;}
     if(form.dataset.groupForm){
       const key=form.dataset.groupForm;
@@ -1105,6 +1322,10 @@
       $('#modal').close();
       notice('Đã làm mới mật khẩu. Con cần đăng nhập lại.');
       break;
+    }case 'holiday-form':{
+      const dates = [...new Set(f.getAll('holiday').filter(Boolean))].sort();
+      await saveTimeSettings({holiday_dates:dates});
+      break;
     }case 'child-request-form':{
       if(document.body.dataset.preview==='true'||!(state.today.entertainment_today?.devices_count>0))return;
       const requested=Number(f.get('minutes'));
@@ -1113,7 +1334,7 @@
       notice('Đã gửi lời xin thêm '+requested+' phút cho bố mẹ.');
       break;
     }case 'delete-child-confirm':await deleteChild();break;case 'allocation-form':await api(base()+'/allocation','PUT',{device_id:f.get('device'),weekday_sec:Number(f.get('weekday'))*60,weekend_sec:Number(f.get('weekend'))*60});$('#modal').close();notice('Đã gửi thay đổi phần chia. Phần giảm cần máy xác nhận; xem trạng thái lệnh trước khi cấp lại.');await load();break;}}catch(error){notice(error.message,true);if($('#modal')?.open){let note=$('#modal-content .form-error');if(!note){note=document.createElement('p');note.className='form-error';note.setAttribute('role','alert');$('#modal-content').append(note);}note.textContent=error.message;}}finally{if(form.id==='quota-form'){delete form.dataset.saving;if(form.isConnected)validateTimeSettings();}else if(button)button.disabled=false;}});
-  document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.webSwitch||button.dataset.webRemove){await webAction(button);return;}if(button.dataset.groupAction||button.dataset.removeApp!==undefined){await groupAction(button);return;}try{if(button.hasAttribute('data-day')){const day=Number(button.dataset.day),slot=Number(button.dataset.slot);const row=state.scheduleDraft[day];row[slot]=!row[slot];button.setAttribute('aria-pressed',String(row[slot]));validateTimeSettings();return;}if(button.dataset.command||button.dataset.quickCommand){await sendCommand(button);return;}if(button.dataset.revoke){if(!confirm('Thu hồi máy này và gửi lệnh xóa dữ liệu? Máy offline sẽ xử lý khi kết nối lại.'))return;await api(base()+'/devices/'+button.dataset.revoke,'DELETE');notice('Đã thu hồi quyền thu thập. Đang chờ máy xác nhận xóa.');await load();return;}switch(button.dataset.action){case 'account-menu':accountMenu($('#account-menu').hidden);break;case 'show-audit':await showAudit();break;case 'cancel-delete':$('#modal').close();break;case 'menu':sidebarOpen(!$('#navigation').classList.contains('open'));break;case 'close-menu':sidebarOpen(false);break;case 'logout':await api('auth/logout','POST',{});sessionStorage.removeItem('ks-csrf');location.href='/login';break;case 'refresh':await load();break;case 'add-child':modal('Thêm hồ sơ của con','<form id="new-child"><label>Tên gọi của con<input name="name" required maxlength="80" autocomplete="off"></label><button class="primary">Thêm hồ sơ</button></form>');break;case 'enroll':modal('Ghép máy của con','<form id="enroll-form"><p>Agent hiển thị biểu tượng và áp dụng lịch, hạn mức, danh sách chặn. Trẻ được biết và xem dữ liệu liên quan.</p><label class="check"><input type="checkbox" name="consent" required>Tôi là phụ huynh và đồng ý ghép thiết bị này.</label><button class="primary">Tạo mã 10 phút</button></form>');break;case 'pairing-profile':await downloadPairingProfile(button);break;case 'child-account':childAccountDialog();break;case 'allocation':modal('Đổi phần chia offline',`<form id="allocation-form"><label>Máy<select name="device">${deviceOptions()}</select></label><label>Ngày thường · phút<input name="weekday" type="number" min="0" max="1440" required></label><label>Cuối tuần · phút<input name="weekend" type="number" min="0" max="1440" required></label><p class="caption">Phần giảm cần xác nhận của máy và có hiệu lực từ ngày tiếp theo.</p><button class="primary">Gửi thay đổi</button></form>`);break;case 'schedule-all':case 'schedule-none':{
+  document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.webSwitch||button.dataset.webRemove){await webAction(button);return;}if(button.dataset.groupAction||button.dataset.removeApp!==undefined){await groupAction(button);return;}try{if(button.hasAttribute('data-day')){const day=Number(button.dataset.day),slot=Number(button.dataset.slot);const row=state.scheduleDraft[day];row[slot]=!row[slot];button.setAttribute('aria-pressed',String(row[slot]));validateTimeSettings();return;}if(button.dataset.presetMinutes){const input=$('#quick-add-minutes');if(input){input.value=button.dataset.presetMinutes;syncAddTimePreset(input.value);}return;}if(button.dataset.command||button.dataset.quickCommand){await sendCommand(button);return;}if(button.dataset.revoke){if(!confirm('Thu hồi máy này và gửi lệnh xóa dữ liệu? Máy offline sẽ xử lý khi kết nối lại.'))return;await api(base()+'/devices/'+button.dataset.revoke,'DELETE');notice('Đã thu hồi quyền thu thập. Đang chờ máy xác nhận xóa.');await load();return;}if(button.dataset.purgeDevice){const targetName=button.dataset.deviceName||'thiết bị này';if(!confirm(`Xóa "${targetName}" và lịch sử của thiết bị này khỏi danh sách?`))return;await api(base()+'/devices/'+button.dataset.purgeDevice+'/purge','DELETE');notice('Đã xóa thiết bị đã thu hồi khỏi danh sách.');await load();return;}switch(button.dataset.action){case 'account-menu':accountMenu($('#account-menu').hidden);break;case 'show-audit':await showAudit();break;case 'privacy':{const child=document.body.dataset.child;location.href='/app/privacy'+(child?'?child='+encodeURIComponent(child):'');break;}case 'cancel-delete':case 'close-modal':$('#modal').close();break;case 'menu':sidebarOpen(!$('#navigation').classList.contains('open'));break;case 'close-menu':sidebarOpen(false);break;case 'logout':await api('auth/logout','POST',{});sessionStorage.removeItem('ks-csrf');location.href='/login';break;case 'refresh':await load();break;case 'add-child':modal('Thêm hồ sơ của con','<form id="new-child"><label>Tên gọi của con<input name="name" required maxlength="80" autocomplete="off"></label><button class="primary">Thêm hồ sơ</button></form>');break;case 'enroll':modal('Ghép máy của con','<form id="enroll-form"><p>Agent hiển thị biểu tượng và áp dụng lịch, hạn mức, danh sách chặn. Trẻ được biết và xem dữ liệu liên quan.</p><label class="check"><input type="checkbox" name="consent" required>Tôi là phụ huynh và đồng ý ghép thiết bị này.</label><button class="primary">Tạo mã 10 phút</button></form>');break;case 'pairing-profile':await downloadPairingProfile(button);break;case 'child-account':childAccountDialog();break;case 'allocation':modal('Đổi phần chia offline',`<form id="allocation-form"><label>Máy<select name="device">${deviceOptions()}</select></label><label>Ngày thường · phút<input name="weekday" type="number" min="0" max="1440" required></label><label>Cuối tuần · phút<input name="weekend" type="number" min="0" max="1440" required></label><p class="caption">Phần giảm cần xác nhận của máy và có hiệu lực từ ngày tiếp theo.</p><button class="primary">Gửi thay đổi</button></form>`);break;case 'schedule-all':case 'schedule-none':{
         const allowed=button.dataset.action==='schedule-all';
         state.scheduleDraft.forEach(row=>row.fill(allowed));
         document.querySelectorAll('#schedule button').forEach(slot=>slot.setAttribute('aria-pressed',String(allowed)));
@@ -1134,9 +1355,14 @@
   document.addEventListener('input',event=>{
     if(event.target.form?.id==='quota-form')validateTimeSettings();
     if(event.target.id==='web-domain')domainError(event.target);
+    if(event.target.id==='quick-add-minutes')syncAddTimePreset(event.target.value);
   });
   document.addEventListener('change',event=>{
     const input=event.target, form=input.form;
+    if(input.matches('[data-decision-preset]')&&input.value){
+      const reasonInput=input.closest('.row')?.querySelector('[data-decision-reason]');
+      if(reasonInput)reasonInput.value=input.value;
+    }
     if(input.id==='web-domain'&&!input.readOnly)normalizeWebInput(input);
     if(form?.dataset.groupForm){
       if(input.name==='mode'){

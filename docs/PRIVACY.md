@@ -4,6 +4,7 @@
 
 | Dữ liệu | Mục đích | Ai xem | Thời hạn |
 | --- | --- | --- | --- |
+| Lời nhắn con chủ động gửi cùng số phút xin (tùy chọn, tối đa 200 ký tự) | Giúp ba mẹ hiểu lý do trước khi duyệt | Gia đình có quyền xem hồ sơ con, lịch sử trong app chỉ hiện lời xin của máy gửi | Tối đa 90 ngày, xóa cùng hồ sơ. Máy lưu tạm khi offline, server mã hóa lời nhắn. Lời nhắn nằm ngoài lược đồ sự kiện hoạt động |
 | Hồ sơ con, thiết bị, thời điểm lời xin, quyết định đồng ý hoặc từ chối, lý do chọn sẵn nếu có | Ghép đúng phản hồi với lời xin, tránh cộng giờ lặp và cho gia đình xem lại | Người được phép xem báo cáo của con. Trong app Windows, lịch sử lời xin chỉ hiện cho máy đã gửi | Tối đa 90 ngày kể từ lời xin, xóa cùng hồ sơ |
 | Thời điểm của lời xin đã thông báo trên máy con | Giúp tray ghi nhớ phản hồi đã gửi thông báo | Service KidSafe trên máy con | Tối đa 90 ngày, xóa khi agent nhận lệnh xóa dữ liệu |
 

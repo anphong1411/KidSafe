@@ -28,10 +28,14 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.execute("PRAGMA secure_delete=ON")
+        self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, normal REAL NOT NULL DEFAULT 0, exception REAL NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, payload TEXT NOT NULL, created REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS request_notes (
+                event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, message TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS batches (key TEXT PRIMARY KEY, ids TEXT NOT NULL, payload TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS applied_commands (id TEXT PRIMARY KEY, sequence INTEGER UNIQUE NOT NULL);
             CREATE TABLE IF NOT EXISTS security_audit (id INTEGER PRIMARY KEY, ts REAL NOT NULL, category TEXT NOT NULL, details TEXT NOT NULL);
@@ -62,7 +66,7 @@ class Store:
     def write(db, key, value):
         db.execute("INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, json.dumps(value, separators=(",", ":"))))
 
-    def queue(self, event: dict, *, state_updates=None):
+    def queue(self, event: dict, *, state_updates=None, request_note=""):
         if set(event) != EVENT_FIELDS or event["type"] not in EVENT_TYPES:
             raise ValueError("Event must have exactly the seven permitted fields and a permitted type")
         if not isinstance(event["subject"], str) or any(x in event["subject"] for x in ("://", "?", "#", "\\", "/")):
@@ -77,24 +81,36 @@ class Store:
                 return False
             if db.execute("SELECT count(*) FROM events").fetchone()[0] >= self.max_events:
                 raise QueueFull("Event buffer full: stop collection and display a visible warning")
-            db.execute("INSERT INTO events(payload,created) VALUES (?,?)", (json.dumps(event, separators=(",", ":")), timestamp.timestamp()))
+            inserted = db.execute("INSERT INTO events(payload,created) VALUES (?,?)", (json.dumps(event, separators=(",", ":")), timestamp.timestamp()))
+            if request_note:
+                db.execute("INSERT INTO request_notes VALUES (?,?)", (inserted.lastrowid, request_note))
             for key, value in (state_updates or {}).items():
                 self.write(db, key, value)
             return True
 
-    def batch(self, limit=100):
+    def batch(self, limit=100, *, include_notes=False, requests_only=False):
         if not 1 <= limit <= 500:
             raise ValueError("Invalid batch limit")
         with self.transaction() as db:
-            pending = db.execute("SELECT key,payload FROM batches LIMIT 1").fetchone()
+            pending = db.execute("SELECT key,ids,payload FROM batches LIMIT 1").fetchone()
             if pending:
-                return pending[0], json.loads(pending[1])
-            rows = db.execute("SELECT id,payload FROM events ORDER BY id LIMIT ?", (limit,)).fetchall()
-            if not rows:
-                return None
-            key = str(uuid.uuid4())
-            payload = [json.loads(row[1]) for row in rows]
-            db.execute("INSERT INTO batches VALUES (?,?,?)", (key, json.dumps([r[0] for r in rows]), json.dumps(payload)))
+                key, ids, payload = pending[0], json.loads(pending[1]), json.loads(pending[2])
+            else:
+                where = "WHERE json_extract(payload,'$.type')='unlock_request'" if requests_only else ""
+                rows = db.execute(f"SELECT id,payload FROM events {where} ORDER BY id LIMIT ?", (limit,)).fetchall()
+                if not rows:
+                    return None
+                key = str(uuid.uuid4())
+                ids = [row[0] for row in rows]
+                payload = [json.loads(row[1]) for row in rows]
+                db.execute("INSERT INTO batches VALUES (?,?,?)", (key, json.dumps(ids), json.dumps(payload)))
+            if include_notes:
+                body = {"events": payload}
+                placeholders = ",".join("?" for _ in ids)
+                notes = dict(db.execute(f"SELECT event_id,message FROM request_notes WHERE event_id IN ({placeholders})", ids))
+                if notes:
+                    body["request_notes"] = {str(i): notes[key_id] for i, key_id in enumerate(ids) if key_id in notes}
+                return key, body
             return key, payload
 
     def acknowledge_batch(self, key):
@@ -128,6 +144,9 @@ class Store:
             seen = self.get('shown_decisions', [])
             if seen:
                 self.write(db, 'shown_decisions', [ts for ts in seen if ts >= cutoff_ts])
+            approvals = self.get('applied_approvals', {})
+            if approvals and min(approvals) < cutoff_ts:
+                self.write(db, 'applied_approvals', {ts: row for ts, row in approvals.items() if ts >= cutoff_ts})
             view = self.get('child_view')
             if view:
                 if view.get('day', '') < cutoff_day:

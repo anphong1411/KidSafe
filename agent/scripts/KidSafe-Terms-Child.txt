@@ -1,0 +1,43 @@
+====================================================================
+KIDSAFE - ĐIỀU KHOẢN SỬ DỤNG & QUYỀN RIÊNG TƯ DÀNH CHO EM
+(Bản minh bạch trước khi cài đặt trên máy của con)
+====================================================================
+
+Chào em và ba mẹ! Trước khi cài KidSafe lên máy tính này, hãy cùng xem
+nhanh KidSafe làm gì và KHÔNG làm gì nhé:
+
+1. KIDSAFE GIÚP GÌ CHO EM VÀ BA MẸ?
+- Giúp em biết hôm nay mình còn bao nhiêu thời gian dùng máy, thời gian
+  giải trí còn lại và lịch học/nghỉ trong tuần.
+- Khi sắp hết giờ, KidSafe nhắc em lưu bài đang làm để không bị mất dữ liệu.
+- Nếu cần thêm thời gian để học hoặc hoàn thành việc, em có thể bấm nút
+  "Xin thêm giờ" trong cửa sổ KidSafe (ở biểu tượng khay hệ thống) và xem
+  lời nhắn phản hồi từ ba mẹ. Em chọn số phút và có thể viết một lời nhắn
+  cho ba mẹ. KidSafe lưu lời nhắn cùng yêu cầu tối đa 90 ngày.
+
+2. KIDSAFE XEM NHỮNG GÌ? (KHÔNG THEO DÕI BÍ MẬT)
+- Chỉ ghi nhận: thời lượng sử dụng máy theo ngày, tên ứng dụng đang dùng,
+  tên miền trang web tối thiểu (ví dụ: example.com) và số lần chặn.
+- KHÔNG chụp ảnh màn hình.
+- KHÔNG ghi lại chữ em gõ (keylogger), tin nhắn chat, email hay mật khẩu.
+- KHÔNG ghi âm, không bật camera và không lưu địa chỉ trang web chi tiết.
+- KHÔNG chạy ẩn: biểu tượng KidSafe luôn hiển thị ở khay hệ thống Windows
+  để em biết ứng dụng đang hoạt động và mở xem thông tin bất cứ lúc nào.
+
+3. CHẾ ĐỘ ĐIỀU KHIỂN TỪ BA MẸ
+- Cộng thêm giờ: tăng quỹ thời gian sử dụng hôm nay nhưng vẫn giữ lịch
+  học/nghỉ và danh sách chặn ứng dụng/trang web.
+- Mở khóa tạm thời: mở máy ngoài lịch hoặc khi hết giờ cho tới hết ngày
+  (hoặc tới khi ba mẹ bấm Quay lại bình thường / Khóa ngay). Giờ dùng
+  trong lúc này được ghi riêng là giờ ngoại lệ, không trừ vào quỹ giờ
+  bình thường còn lại trước đó.
+- Dữ liệu trên server mạng gia đình lưu tối đa 90 ngày và ba mẹ có thể
+  yêu cầu xóa bất cứ lúc nào.
+
+4. QUYỀN GỠ CÀI ĐẶT
+- Máy dùng tài khoản Windows thường của em để tránh tắt nhầm ứng dụng.
+- Khi cần thay đổi hoặc gỡ bỏ KidSafe, ba mẹ sẽ dùng tài khoản quản trị
+  trên máy hoặc lệnh xóa thiết bị từ bảng điều khiển phụ huynh.
+
+--------------------------------------------------------------------
+Bấm "Tôi và con đã đọc và đồng ý" ở bên dưới để tiếp tục cài đặt.

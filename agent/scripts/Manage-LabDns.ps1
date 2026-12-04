@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Apply', 'Restore')][string]$Action,
     [Parameter(Mandatory)][string]$Snapshot,
@@ -14,10 +14,14 @@ if ($Action -eq 'Apply') {
     $adapters = @($indices | ForEach-Object { Get-NetAdapter -InterfaceIndex $_ -ErrorAction Stop })
     $entries = @()
     foreach ($adapter in $adapters) {
-        foreach ($family in @('IPv4', 'IPv6')) {
-            $setting = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily $family
+        $adapterGuid = [guid]$adapter.InterfaceGuid
+        $v6Binding = try { Get-NetAdapterBinding -Name $adapter.Name -ComponentID 'ms_tcpip6' -ErrorAction SilentlyContinue } catch { $null }
+        $families = if ($v6Binding -and -not $v6Binding.Enabled) { @('IPv4') } else { @('IPv4', 'IPv6') }
+        foreach ($family in $families) {
+            $setting = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily $family -ErrorAction SilentlyContinue
+            if (-not $setting) { continue }
             $registryFamily = if ($family -eq 'IPv4') { 'Tcpip' } else { 'Tcpip6' }
-            $registryPath = "Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$registryFamily\Parameters\Interfaces\$($adapter.InterfaceGuid.ToString('B'))"
+            $registryPath = "Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$registryFamily\Parameters\Interfaces\$($adapterGuid.ToString('B'))"
             $nameServer = (Get-ItemProperty -LiteralPath $registryPath -Name NameServer -ErrorAction SilentlyContinue).NameServer
             $entries += [pscustomobject]@{ InterfaceGuid=$adapter.InterfaceGuid.ToString(); InterfaceIndex=$adapter.ifIndex; AddressFamily=$family; Static=(-not [string]::IsNullOrWhiteSpace($nameServer)); Servers=@($setting.ServerAddresses) }
         }
@@ -43,7 +47,7 @@ if ($Action -eq 'Apply') {
     if ($saved.Version -ne 1) { throw 'Unrecognized DNS snapshot.' }
     foreach ($entry in $saved.Adapters) {
         # GUID protects against a recycled interface index targeting another adapter.
-        $adapter = Get-NetAdapter | Where-Object { $_.InterfaceGuid.ToString() -eq $entry.InterfaceGuid }
+        $adapter = Get-NetAdapter | Where-Object { [guid]$_.InterfaceGuid -eq [guid]$entry.InterfaceGuid }
         if (-not $adapter) { throw "Adapter missing: $($entry.InterfaceGuid). Snapshot kept for recovery." }
         $setting = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily $entry.AddressFamily
         if ($entry.Static -and @($entry.Servers).Count -gt 0) {

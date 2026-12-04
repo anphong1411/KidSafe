@@ -1,21 +1,30 @@
-# Hai giao diện web KidSafe
+# Web KidSafe
 
-D036 bổ sung năm thẻ tại `/app/apps`. Mỗi nhóm có cấu hình nhận diện tên/SHA-256, quỹ, giờ và lời nhắn. File picker băm tại trình duyệt qua Web Crypto trên HTTPS. Phần C cho phép nhập mã thủ công. Quy tắc allowlist/blocklist cũ nằm trong mục nâng cao. Xem [kiểm chứng](../docs/evidence/d036-app-groups/README.md).
+Trên máy quản lý, làm theo [hướng dẫn mở web](../README.md#chọn-cách-dùng) rồi truy cập `/download`. Bấm **Đăng nhập** để vào bảng điều khiển.
 
-D035: Trang Thời gian & lịch kiểm tra hạn mức ngay khi nhập. Lưới tuần có thước giờ, tổng từng ngày và cảnh báo khi khung xanh ngắn hơn hạn mức. Đổi phần chia offline nằm ở Thiết bị & ghép đôi. Tổng quan đọc quỹ còn lại từ bộ đếm foreground đã đồng bộ. Chọn nhóm giải trí tại Ứng dụng để agent bản mới áp dụng chặn khi hết quỹ. Xem `docs/evidence/d035-time/README.md`.
+## Bắt đầu quản lý
 
-Cập nhật D033 (2026-11-05): thang chữ 14–32px, account một dòng và gear audit/xóa/logout, ba KPI/progress/quick actions. Giải trí chưa có budget riêng nên không hiển thị số mẫu. Bằng chứng 10 trang × 6 kích thước và kiểm thử trong `docs/evidence/parent-refinement-2026-11-05/README.md`; script QA riêng `scripts/check_ui_typography.mjs` và `scripts/check_dashboard_ui.mjs` chỉ dùng profile `.tmp/ui-review`.
+1. Chọn **Thêm hồ sơ**, nhập tên con rồi chọn đúng hồ sơ trong ô **Đang xem**.
+2. Mở **Thời gian & lịch** để đặt hạn mức. Mỗi ô lịch tương ứng 30 phút. Mục **Chỉnh nhiều khung giờ** cho phép chọn cùng một khoảng giờ cho nhiều ngày. Bấm **Lưu lịch sử dụng** sau khi chỉnh.
+3. Mở **Thiết bị & ghép đôi**, tải tệp kết nối, xác nhận đồng ý và tạo mã 8 ký tự. Mã dùng một lần và hết hạn sau 10 phút. [Cài ứng dụng trên máy của con](../README.md#5-cài-và-ghép-đôi-ứng-dụng-của-con)
+4. Quản lý ứng dụng trong **Ứng dụng**, danh mục và tên miền trong **Lọc website**. Dùng **Yêu cầu từ con** để trả lời, hoặc **Điều khiển nhanh** để ra lệnh cho một máy.
+5. Mở **Báo cáo** để xem hoạt động và tải CSV tuần. Nút **Xem báo cáo của con** mở góc nhìn đơn giản cho hồ sơ đã chọn. Con dùng ứng dụng Windows đã ghép đôi để xem dữ liệu và xin thêm giờ. [Cách dùng ứng dụng Windows](../docs/CHILD_APP.md)
 
-Jinja2 render shell/ownership ở server. HTMX 2.0.4 được giữ local cho navigation cùng origin; form và dữ liệu gọi scoped JSON API, CSRF trên thao tác ghi. JS/CSS local, không cần CDN/font ngoài; không dùng unsafe-inline/unsafe-eval trong CSP. Giao diện chạy cùng backend HTTPS, không cần npm build.
+Nếu hai tab cùng sửa quy tắc, tab dùng bản cũ có thể nhận thông báo làm mới. Sao chép nội dung đang nhập nếu cần, bấm **Làm mới** rồi chỉnh lại trên bản mới nhất. Khi gửi lệnh, xem trạng thái xác nhận của máy trong **Điều khiển nhanh**. Nếu máy mất kết nối, lệnh có thể hết hạn trước khi máy nhận.
 
-- `/login`: đăng nhập bằng vai trò được server cấp, không có công tắc tự đổi thành parent.
-- `/app/overview`: phụ huynh/quản trị; các trang thời gian/lịch, ứng dụng, lọc web, yêu cầu/lệnh, thiết bị, reports và dữ liệu.
-- `/child`: trẻ; parent có thể xem trước hồ sơ mình quản lý, nhưng nút xin thêm giờ chỉ có cho tài khoản trẻ.
+Trong **Cài đặt tài khoản → Minh bạch & dữ liệu**, bạn có thể xem thay đổi và theo dõi xác nhận xóa. Khi xóa hồ sơ, máy chủ xóa dữ liệu và các máy đã ghép đôi xử lý xóa dữ liệu cục bộ khi kết nối lại. Nếu muốn gỡ ứng dụng trên máy của con, hãy thu hồi thiết bị và đợi xác nhận trước khi gỡ.
 
-Hồ sơ, schedule7x48, quota, app name/hash, sáu nhóm web/SafeSearch, mã ghép một lần, tài khoản trẻ, chia phần offline, lệnh +15/mở/khóa, request, audit và xóa nối API thật. Không tự gắn nhãn máy đã áp dụng khi chưa có ACK/heartbeat version phù hợp. Mở/khóa/hạn mức còn phụ thuộc agent thực trên máy trẻ.
+## Mã nguồn giao diện
 
-Nguồn màu/style parent: docs/Design-PH.md, hướng prose nền giấy sáng. Child mint/kem/pastel từ ảnh tham khảo, SVG minh họa code-native. Không dùng số minh họa làm số liệu thật. Hồ sơ có tên “hồ sơ demo” do browser smoke tạo sử dụng dữ liệu giao thức tổng hợp; đây không phải bằng chứng agent Windows đã khóa/chặn.
+`routes.py` dựng các trang Jinja2, `templates/` chứa HTML và `static/` chứa CSS, JavaScript, ảnh và HTMX 2.0.4. Web dùng cùng địa chỉ với máy chủ FastAPI. [Giấy phép HTMX](static/HTMX-LICENSE.txt) · [Máy chủ KidSafe](../server/README.md)
 
-Kiểm tra: pytest các HTMLviews/ownership/XSS trong tests/server; `scripts/browser_check.mjs` dành môi trường Codex có skill design-taste-frontend (script QA tùy chọn, không là dependency app). Browser kiểm login/form/HTMX/childrequest/403 và chụp1440/768/390. Xem docs/evidence/ui. Nếu đóng gói để chạy app trên máy mới chỉ cần Python và requirements.lock.
+## Truy vết thay đổi web ngày 2026-12-04
 
-Thư viện HTMX: MIT, bản2.0.4 từ https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js; giữ license MIT trong static/HTMX-LICENSE.txt. Tài liệu CSP/indicator: https://htmx.org/docs/ và https://htmx.org/attributes/hx-indicator/.
+| Yêu cầu | Vị trí và kiểm chứng |
+| --- | --- |
+| R-A05, R-F1-02 | [Giao diện lịch](static/app.js) chọn nhiều ngày theo ô 30 phút, dùng được bằng bàn phím. Kiểm tra trên Chrome ở 390, 768 và 1440 px. |
+| R-F4-02/03/04 | [API chính sách](../server/app.py) từ chối bản ghi đè từ biểu mẫu cũ. Đã xác nhận bản nháp còn trên web và policy lưu trước đó được giữ. |
+| R-P03/04, R-F3-04, R-F5-06 | [API trạng thái](../server/app.py) và [menu phụ huynh](templates/parent.html) hiển thị lệnh hết hạn, giữ phần giờ máy thu hồi chưa trả và theo dõi xác nhận xóa. Đã kiểm qua HTTPS bằng thiết bị mô phỏng và hai tài khoản phụ huynh. |
+| R-F2-01/04/05, R-F3-02/06, R-P01, R-D09 | Rà luồng nhóm ứng dụng, tên miền riêng, báo cáo và CSV tuần, mã ghép 8 ký tự, trang tải và hướng dẫn mở web. Đã đối chiếu SHA-256 của bộ cài với tệp phát hành. |
+
+Codex đối chiếu bản DoAn01 gốc và hỗ trợ sửa web, README, cấu hình Git. Kiểm tra Chrome dùng máy chủ HTTPS riêng với dữ liệu tạm. Nghiệm thu Windows thật, phép đo mạng, thời gian cài trên máy sạch và báo cáo nộp đồ án nằm ngoài lượt này.

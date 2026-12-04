@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Apply','Restore')][string]$Action,
     [Parameter(Mandatory)][string]$Snapshot,

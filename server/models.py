@@ -99,6 +99,23 @@ class Command(Base):
     created: Mapped[int] = mapped_column(Integer)
 
 
+class HolidayCredit(Base):
+    """Extra offline rights already issued for a weekday marked as a holiday."""
+    __tablename__ = "holiday_credits"
+    device_id: Mapped[str] = mapped_column(String, primary_key=True)
+    day: Mapped[str] = mapped_column(String, primary_key=True)
+    child_id: Mapped[str] = mapped_column(String, index=True)
+    seconds: Mapped[int] = mapped_column(Integer)
+
+
+class RequestNote(Base):
+    __tablename__ = "request_notes"
+    device_id: Mapped[str] = mapped_column(String, primary_key=True)
+    request_ts: Mapped[str] = mapped_column(String, primary_key=True)
+    child_id: Mapped[str] = mapped_column(String, index=True)
+    message_enc: Mapped[str] = mapped_column(Text)
+
+
 class TimeDecision(Base):
     __tablename__ = "time_decisions"
     device_id: Mapped[str] = mapped_column(String, primary_key=True)

@@ -4,7 +4,7 @@
 
 **Xem trước online cho nhóm**. Gói Streamlit riêng có trang đăng nhập và giao diện phụ huynh với dữ liệu mẫu. Xem [cách đóng gói và deploy](streamlit_preview/README.md).
 
-Hai giao diện chạy cùng backend HTTPS: `/login`, `/app/overview` cho parent và `/child` cho tài khoản trẻ. Khởi động nhanh bằng `Start-KidSafe.ps1`, hoặc từng lệnh bên dưới. Video nộp cuối chưa quay; dữ liệu do browser test tạo được ghi rõ tên “hồ sơ demo”, không giả làm số đo enforcement Windows.
+Bắt đầu tại `/download`, bấm **Đăng nhập** để vào web phụ huynh. Chọn **Xem báo cáo của con** để xem góc nhìn của hồ sơ đang chọn. Sau khi ghép đôi, trẻ sử dụng ứng dụng Windows từ biểu tượng KidSafe cạnh đồng hồ. Khởi động bằng `Start-KidSafe.ps1` theo README chính, hoặc dùng các lệnh dưới đây khi đã cài thư viện.
 
 Từ gốc kho, sau khi cài dependency:
 

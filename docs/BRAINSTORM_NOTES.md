@@ -1,5 +1,9 @@
 # Sổ brainstorming KidSafe
 
+## 2026-12-04 · Giờ dùng máy và lời xin của con
+
+Người dùng chọn 120 phút ngày thường, 150 phút thứ Bảy, Chủ nhật và các ngày lễ do ba mẹ chọn. Người dùng yêu cầu hiển thị số phút còn trên tổng được cấp, cho con tự nhập số phút kèm lời nhắn, nhóm hoạt động ứng dụng/web và nhắc ở 10/5 phút. Đề còn yêu cầu mốc 1 phút (R-F1-04). Codex dùng giới hạn sẵn có của lệnh cộng giờ là 1–1440 phút và giới hạn lời nhắn 200 ký tự như phản hồi của phụ huynh.
+
 ## D066 — 2026-12-01: quyết định giao diện phụ huynh
 
 Người dùng yêu cầu làm lại không gian phụ huynh theo prompt Fernly React, vẫn giữ khung phân chia các mục trong ảnh KidSafe, kiểm tra bằng các skill thiết kế đã cài. Triển khai tham khảo hình thức trong Jinja2/HTMX hiện tại, giữ chức năng và dữ liệu thật; không tự đưa các tính năng quản lý dự án của mẫu vào KidSafe. [Kết quả](evidence/d066-parent-refresh/README.md).

@@ -75,16 +75,29 @@ class DeviceSync:
             self.incoming.put(("entertainment_usage", (snapshot["usage_date"], peer_seconds, groups)), timeout=2)
         for envelope in response.get("commands", []):
             self.incoming.put(("command", verify_command(envelope, self.public_key)), timeout=2)
-        # ACK retries are durable and happen before further collection uploads.
+        self.flush_pending(upload_events=not response.get("deletion_pending"))
+        return response
+
+    def flush_pending(self, *, upload_events=True, requests_only=False):
+        # The network worker serializes fast sends with periodic uploads. A sealed
+        # batch must finish under its original key even if a new request arrives.
         for command_id in self.store.get("pending_acks", []):
-            self.call("POST", f"/api/device/commands/{command_id}/ack", {})
+            try:
+                self.call("POST", f"/api/device/commands/{command_id}/ack", {})
+            except HTTPFailure as error:
+                if error.status != 404:
+                    raise
+                # The server no longer tracks this command (e.g. after retention).
             with self.store.transaction() as db:
                 self.store.write(db, "pending_acks", [value for value in self.store.get("pending_acks", []) if value != command_id])
-        batch = None if response.get("deletion_pending") else self.store.batch()
-        if batch:
-            self.call("POST", "/api/device/events", {"events": batch[1]}, {"Idempotency-Key": batch[0]})
+        while upload_events and not self.stop_event.is_set() and self.store.get('deletion_generation') is None:
+            batch = self.store.batch(include_notes=True, requests_only=requests_only)
+            if not batch:
+                break
+            self.call("POST", "/api/device/events", batch[1], {"Idempotency-Key": batch[0]})
             self.store.acknowledge_batch(batch[0])
-        return response
+            if not requests_only:
+                break
 
     def websocket(self):
         """Pin TLS before sending Authorization in the WebSocket handshake."""
@@ -108,6 +121,8 @@ class DeviceSync:
                             continue
                         if message.get("server_time"):
                             self.incoming.put(("time", datetime.fromisoformat(message["server_time"].replace("Z", "+00:00")).timestamp()), timeout=2)
+                        if message.get("sync_child_view"):
+                            self.incoming.put(("sync_child_view", True), timeout=2)
                         for envelope in message.get("commands", []):
                             self.incoming.put(("command", verify_command(envelope, self.public_key)), timeout=2)
                         if "payload" in message:

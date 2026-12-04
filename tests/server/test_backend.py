@@ -145,8 +145,30 @@ def test_signed_policy_stable_and_initial_budget_not_multiplied(lab):
     policy = client.get('/api/device/policy', headers=auth(first)).json()
     assert policy == first['policy']
     assert first['policy']['payload']['allocation']['weekday_sec'] == 7200
+    assert first['policy']['payload']['allocation']['weekend_sec'] == 9000
     assert second['policy']['payload']['allocation']['weekday_sec'] == 0
     assert policy['payload']['offline_after_days'] == 3
+
+
+def test_marked_weekday_holiday_is_signed_and_credit_not_duplicated(lab):
+    from datetime import date, timedelta
+    _, client = lab
+    cid = child(client)
+    route = f'/api/children/{cid}/policy'
+    policy = client.get(route).json()['policy']
+    day = date.today() + timedelta(days=7)
+    day += timedelta(days=(7 - day.weekday()) % 7)
+    holiday = day.isoformat()
+    assert client.put(route, json={**policy,'holiday_dates':['2026-02-30']}).status_code == 422
+    client.put(route, json={**policy,'holiday_dates':[holiday]}).raise_for_status()
+    first, _ = enroll(client, cid)
+    second, _ = enroll(client, cid)
+    assert first['policy']['payload']['holiday_credit_sec'] == {holiday:1800}
+    assert second['policy']['payload']['holiday_credit_sec'] == {}
+    for dates in ([], [holiday]):
+        client.put(route, json={**policy,'holiday_dates':dates}).raise_for_status()
+    signed = client.get('/api/device/policy', headers=auth(first)).json()['payload']
+    assert signed['holiday_dates'] == [holiday] and signed['holiday_credit_sec'] == {holiday:1800}
 
 
 def test_event_idempotency_and_payload_multiplicity(lab):
@@ -221,6 +243,41 @@ def test_cannot_reduce_reserved_quota(lab):
     enroll(client, child_id)
     policy = PolicyInput(weekday_quota_sec=180, weekend_quota_sec=180).model_dump()
     assert client.put(f'/api/children/{child_id}/policy', json=policy).status_code == 409
+
+
+def test_unlock_after_lock_does_not_wait_for_prior_same_device_ack(lab):
+    _, client = lab
+    cid = child(client)
+    device, _ = enroll(client, cid)
+    next_pair = client.post(f'/api/children/{cid}/enroll-codes', json={'consent':True}).json()
+    assert next_pair['available_share'] == {'weekday_sec':0, 'weekend_sec':0}
+    payloads = []
+    for kind in ('unlock', 'lock', 'unlock'):
+        response = client.post(f'/api/children/{cid}/commands', json={'device_id':device['device_id'],'type':kind},
+                               headers={'Idempotency-Key':str(uuid4())})
+        response.raise_for_status()
+        payloads.append(response.json()['payload'])
+    assert payloads[-1]['mode'] == 'until_midnight'
+    assert payloads[0]['sequence'] < payloads[1]['sequence'] < payloads[2]['sequence']
+
+
+@pytest.mark.parametrize('pair_before_ack', [True, False])
+def test_only_replacement_gets_returned_quota_tomorrow(lab, pair_before_ack):
+    _, client = lab
+    cid = child(client)
+    old, _ = enroll(client, cid)
+    client.delete(f"/api/children/{cid}/devices/{old['device_id']}").raise_for_status()
+    if pair_before_ack:
+        new, _ = enroll(client, cid)
+        assert new['policy']['payload']['allocation']['weekday_sec'] == 0
+    commands = client.get(f'/api/children/{cid}/commands').json()
+    removal = next(c for c in commands if c['type'] == 'delete_data')
+    client.post(f"/api/device/commands/{removal['id']}/ack", json={}, headers=auth(old)).raise_for_status()
+    if not pair_before_ack:
+        new, _ = enroll(client, cid)
+    allocation = client.get('/api/device/policy', headers=auth(new)).json()['payload']['allocation']
+    assert allocation['previous_weekday_sec'] == allocation['previous_weekend_sec'] == 0
+    assert allocation['weekday_sec'] == 7200 and allocation['weekend_sec'] == 9000
 
 
 def test_deletion_blocks_old_upload_and_supports_offline_cleanup(lab):

@@ -51,7 +51,13 @@ class Enforcer:
         self.store.put("trusted_time", self.trusted)
 
     def visible(self):
-        self.last_visible = self.monotonic()
+        current = self.monotonic()
+        if self.last_visible is None:
+            # Installation and the wait for the child's first visible tray are
+            # wall-clock time, not screen time.
+            self.trusted += max(0, current - self.previous_mono)
+            self.previous_mono = current
+        self.last_visible = current
 
     def current_day(self):
         return datetime.fromtimestamp(self.trusted, timezone_for(self.policy["timezone"]))
@@ -67,10 +73,18 @@ class Enforcer:
         allocation = self.policy["allocation"]
         key = "weekend_sec" if datetime.fromisoformat(day).weekday() >= 5 else "weekday_sec"
         effective = allocation.get("effective_date", "0001-01-01")
-        amount = allocation.get("previous_" + key, allocation[key]) if day < effective else allocation[key]
         limit = self.store.get("allocation_limit")
-        if limit and day >= limit.get("effective_date", "0001-01-01"):
-            amount = min(amount, limit[key])
+        def share(period):
+            amount = allocation.get("previous_" + period, allocation[period]) if day < effective else allocation[period]
+            if limit and day >= limit.get("effective_date", "0001-01-01"):
+                amount = min(amount, limit[period])
+            return amount
+        amount = share(key)
+        if key == "weekday_sec" and day in self.policy.get("holiday_dates", ()):
+            if self.policy["weekend_quota_sec"] < self.policy["weekday_quota_sec"]:
+                amount = min(amount, share("weekend_sec"))
+            else:
+                amount += self.policy.get("holiday_credit_sec", {}).get(day, 0)
         amount += self.store.get("extra:" + day, 0)
         amount -= self.store.get("reduced:" + day, 0)
         return max(0, amount)
@@ -117,12 +131,13 @@ class Enforcer:
                 if reason is None and not locked and idle_seconds <= 300:
                     override = self.store.get("override_until", 0) > self.trusted
                     normal, exception = self.usage(day)
-                    charge = min(step, self.store.get("override_until") - self.trusted) if override else min(step, max(0, self.budget(day) - normal))
+                    budget = self.budget(day)
+                    charge = min(step, self.store.get("override_until") - self.trusted) if override else min(step, max(0, budget - normal))
                     db.execute("INSERT INTO usage(day,normal,exception) VALUES (?,?,?) ON CONFLICT(day) DO UPDATE SET normal=normal+excluded.normal, exception=exception+excluded.exception", (day, 0 if override else charge, charge if override else 0))
-                    left = self.budget(day) - self.usage(day)[0]
+                    left = budget - normal - charge
                     for threshold in (600, 300, 60):
-                        identity = (day, threshold)
-                        if not override and normal < self.budget(day) and 0 < left <= threshold and normal < self.budget(day) - threshold <= normal + charge and identity not in self.warnings:
+                        identity = (day, budget, threshold)
+                        if not override and 0 < left <= threshold <= budget - normal and identity not in self.warnings:
                             self.warnings.add(identity)
                             notices.append(threshold)
                 self.trusted += step
@@ -148,7 +163,7 @@ class Enforcer:
             if (expires <= self.trusted and payload["type"] not in ("delete_data", "reduce_budget")) or issued > self.trusted + 30:
                 raise ValueError("Expired or future command")
             kind = payload["type"]
-            if sequence <= last and kind in ("lock", "unlock"):
+            if sequence <= last and kind in ("lock", "unlock", "normal"):
                 # Record/ACK a delayed state command without resurrecting its effect.
                 db.execute("INSERT INTO applied_commands VALUES (?,?)", (payload["id"], sequence))
                 pending = self.store.get("pending_acks", [])
@@ -158,8 +173,10 @@ class Enforcer:
             daily_override = kind == "unlock" and payload.get("mode") == "until_midnight"
             if daily_override and not 0 < expires - issued <= 26 * 3600:
                 raise ValueError("Daily override must end within the local day")
-            if not daily_override and kind in ("unlock", "add_time") and (type(seconds) is not int or not 0 < seconds <= 900):
+            if not daily_override and kind == "unlock" and (type(seconds) is not int or not 0 < seconds <= 900):
                 raise ValueError("Grant must be at most 15 minutes")
+            if kind == "add_time" and (type(seconds) is not int or not 0 < seconds <= 86400):
+                raise ValueError("Added time must be between 1 second and 24 hours")
             if kind == "lock":
                 self.store.write(db, "forced_lock", True)
                 self.store.write(db, "override_until", 0)
@@ -168,10 +185,20 @@ class Enforcer:
                 self.store.write(db, "forced_lock", False)
                 self.store.write(db, "override_until", expires if daily_override else min(issued + seconds, expires))
                 self.store.write(db, "override_mode", "until_midnight" if daily_override else None)
+            elif kind == "normal":
+                self.store.write(db, "forced_lock", False)
+                self.store.write(db, "override_until", 0)
+                self.store.write(db, "override_mode", None)
             elif kind == "add_time":
                 day = payload.get("day", self.current_day().date().isoformat())
                 datetime.strptime(day, "%Y-%m-%d")
                 self.store.write(db, "extra:" + day, self.store.get("extra:" + day, 0) + seconds)
+                if payload.get("request_ts"):
+                    approvals = self.store.get("applied_approvals", {})
+                    ts = payload["request_ts"]
+                    approvals[ts] = {"ts": ts, "status": "acknowledged", "reason": payload.get("reason", ""),
+                                     "requested_minutes": payload["requested_minutes"], "granted_minutes": seconds // 60}
+                    self.store.write(db, "applied_approvals", approvals)
             elif kind == "reduce_budget":
                 allocation = dict(self.store.get("allocation_limit") or self.policy["allocation"])
                 for key in ("weekday_sec", "weekend_sec"):

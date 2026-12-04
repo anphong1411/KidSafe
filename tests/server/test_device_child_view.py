@@ -32,14 +32,18 @@ def test_native_requested_minutes_reach_parent_and_ack_returns_to_app(lab):
     _, parent = lab
     child_id = child(parent)
     device, _ = enroll(parent, child_id)
-    requested = event(device, type='unlock_request', subject='more_time', duration_sec=300)
+    requested = event(device, type='unlock_request', subject='more_time', duration_sec=23 * 60)
     headers = {**auth(device), 'Idempotency-Key':'native-more-time-batch'}
-    assert parent.post('/api/device/events', json={'events':[requested]}, headers=headers).status_code == 200
+    batch = {'events':[requested], 'request_notes':{'0':'Con còn bài tập <toán>.'}}
+    assert parent.post('/api/device/events', json=batch, headers=headers).status_code == 200
+    assert parent.post('/api/device/events', json=batch, headers=headers).json()['duplicate']
+    assert parent.post('/api/device/events', json={**batch,'request_notes':{'0':'Khác'}}, headers=headers).status_code == 409
+    assert parent.get(f'/api/children/{child_id}/reports').json()['pending_requests'][0]['message'] == batch['request_notes']['0']
     view = parent.get('/api/device/child-view', headers=auth(device)).json()
-    assert view['last_request']['requested_minutes'] == 5 and view['last_request']['status'] == 'pending'
+    assert view['last_request']['requested_minutes'] == 23 and view['last_request']['status'] == 'pending'
     key = f"request-{device['device_id']}-{requested['ts']}"
     command = parent.post(f'/api/children/{child_id}/commands', json={'device_id':device['device_id'],'type':'add_time'}, headers={'Idempotency-Key':key})
-    assert command.status_code == 201 and command.json()['payload']['seconds'] == 300
+    assert command.status_code == 201 and command.json()['payload']['seconds'] == 23 * 60
     command_id = command.json()['payload']['id']
     assert parent.post(f'/api/device/commands/{command_id}/ack',json={},headers=auth(device)).status_code == 200
     assert parent.get('/api/device/child-view',headers=auth(device)).json()['last_request']['status'] == 'acknowledged'
@@ -82,3 +86,82 @@ def test_decline_is_final_scoped_and_visible_after_reconnection(lab):
     from server.models import TimeDecision
     with app.state.database.session() as db:
         assert not db.scalars(select(TimeDecision)).all()
+
+
+def test_custom_add_time_custom_decline_reason_and_normal_command(lab):
+    _, parent = lab
+    child_id = child(parent)
+    first, _ = enroll(parent, child_id)
+    second, _ = enroll(parent, child_id)
+    route = f'/api/children/{child_id}'
+
+    # Custom minutes + custom parent reason from quick control
+    grant = parent.post(route + '/commands', json={
+        'device_id': first['device_id'],
+        'type': 'add_time',
+        'minutes': 30,
+        'reason': 'Thưởng con hoàn thành bài tập sớm',
+    }, headers={'Idempotency-Key': 'custom-add-time-key'}).json()
+    assert grant['payload']['seconds'] == 1800
+    assert grant['payload']['reason'] == 'Thưởng con hoàn thành bài tập sớm'
+    parent.post(f"/api/device/commands/{grant['payload']['id']}/ack", json={}, headers=auth(first)).raise_for_status()
+    assert parent.get(route + '/reports').json()['extra_granted_seconds'] == 1800
+    audits = parent.get('/api/device/child-view', headers=auth(first)).json()['audit']
+    assert 'cộng thêm 30 phút' in audits[0]['message']
+    assert 'Thưởng con hoàn thành bài tập sớm' in audits[0]['message']
+
+    # Custom typed explanation on decline
+    req = event(first, type='unlock_request', subject='more_time', duration_sec=600)
+    parent.post('/api/device/events', json={'events': [req]}, headers={**auth(first), 'Idempotency-Key': 'custom-reason-req'}).raise_for_status()
+    custom_decline = 'Hôm nay con đã dùng đủ giờ học, hãy nghỉ mắt nhé.'
+    parent.post(route + '/requests/decline', json={
+        'device_id': first['device_id'],
+        'request_ts': req['ts'],
+        'reason': custom_decline,
+    }).raise_for_status()
+    history = parent.get('/api/device/child-view', headers=auth(first)).json()['request_history']
+    assert history[0]['status'] == 'declined' and history[0]['reason'] == custom_decline
+
+    # Unlock -> normal cancels active unlock and updates device control_mode
+    unlock = parent.post(route + '/commands', json={'device_id': first['device_id'], 'type': 'unlock'}, headers={'Idempotency-Key': 'unlock-before-normal'}).json()
+    parent.post(f"/api/device/commands/{unlock['payload']['id']}/ack", json={}, headers=auth(first)).raise_for_status()
+    dev = next(d for d in parent.get(route + '/devices').json() if d['id'] == first['device_id'])
+    assert dev['control_mode'] == 'unlock' and dev['control_pending'] is False
+    assert parent.post(route + '/commands', json={'device_id': second['device_id'], 'type': 'unlock'}, headers={'Idempotency-Key': 'blocked-second-unlock'}).status_code == 409
+
+    normal = parent.post(route + '/commands', json={'device_id': first['device_id'], 'type': 'normal'}, headers={'Idempotency-Key': 'return-normal-key'}).json()
+    dev = next(d for d in parent.get(route + '/devices').json() if d['id'] == first['device_id'])
+    assert dev['control_mode'] == 'normal' and dev['control_pending'] is True
+    parent.post(f"/api/device/commands/{normal['payload']['id']}/ack", json={}, headers=auth(first)).raise_for_status()
+    dev = next(d for d in parent.get(route + '/devices').json() if d['id'] == first['device_id'])
+    assert dev['control_mode'] == 'normal' and dev['control_pending'] is False
+    second_unlock = parent.post(route + '/commands', json={'device_id': second['device_id'], 'type': 'unlock'}, headers={'Idempotency-Key': 'second-unlock-after-normal'})
+    assert second_unlock.status_code == 201
+    # Lock followed immediately by unlock on the same device must not 409
+    lock_cmd = parent.post(route + '/commands', json={'device_id': second['device_id'], 'type': 'lock'}, headers={'Idempotency-Key': 'lock-before-reunlock'}).json()
+    reunlock = parent.post(route + '/commands', json={'device_id': second['device_id'], 'type': 'unlock'}, headers={'Idempotency-Key': 'reunlock-same-device'})
+    assert reunlock.status_code == 201
+    parent.post(f"/api/device/commands/{lock_cmd['payload']['id']}/ack", json={}, headers=auth(second)).raise_for_status()
+    parent.post(f"/api/device/commands/{reunlock.json()['payload']['id']}/ack", json={}, headers=auth(second)).raise_for_status()
+    dev2 = next(d for d in parent.get(route + '/devices').json() if d['id'] == second['device_id'])
+    assert dev2['control_mode'] == 'unlock' and dev2['control_pending'] is False
+
+
+def test_purge_revoked_device_requires_revoke_cleans_data_and_restores_share(lab):
+    _, parent = lab
+    child_id = child(parent)
+    first, _ = enroll(parent, child_id)
+    route = f'/api/children/{child_id}'
+
+    # Cannot purge active device before revoking
+    assert parent.delete(f"{route}/devices/{first['device_id']}/purge").status_code == 409
+    other_child = parent.post('/api/children', json={'name': 'Other'}).json()['id']
+    assert parent.delete(f"/api/children/{other_child}/devices/{first['device_id']}/purge").status_code == 404
+
+    parent.delete(f"{route}/devices/{first['device_id']}").raise_for_status()
+    purged = parent.delete(f"{route}/devices/{first['device_id']}/purge")
+    assert purged.status_code == 200 and purged.json()['purged'] is True
+    assert parent.get(route + '/devices').json() == []
+    assert parent.get('/api/device/child-view', headers=auth(first)).status_code == 401
+    pair_again = parent.post(route + '/enroll-codes', json={'consent': True}).json()
+    assert pair_again['available_share'] == {'weekday_sec': 7200, 'weekend_sec': 9000}

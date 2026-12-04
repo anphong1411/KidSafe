@@ -1,6 +1,8 @@
 # KidSafe Windows agent
 
-**D050:** `child_window.py` là cửa sổ Windows native trong cùng PID tray, không cần tài khoản web. Hiển thị giờ còn trên máy, quỹ giải trí, hoạt động đã đồng bộ, 10 thay đổi gần nhất và nút xin 5/10/15 phút. Dùng IPC có xác thực hiện hành, không đưa bearer của thiết bị vào UI. Đóng cửa sổ thu về tray; mở từ icon hoặc Start. Cửa sổ preview có thể thử an toàn bằng `python -m agent.child_window --preview`; đây chỉ là dữ liệu mẫu, không chạy service/lease/enforcement. [Hướng dẫn](../docs/CHILD_APP.md)
+**Bắt đầu cài đặt.** Tải bộ cài Windows và tệp kết nối từ web, rồi dùng mã 8 ký tự của đúng hồ sơ. Cài bằng tài khoản quản trị trên máy của con. Đăng nhập lại bằng tài khoản Windows thường đã chọn và mở KidSafe ở khay hệ thống. [Từng bước cài và ghép đôi](../README.md#5-cài-và-ghép-đôi-ứng-dụng-của-con)
+
+**D050:** `child_window.py` là cửa sổ Windows native trong cùng PID tray, không cần tài khoản web. Hiển thị giờ còn trên máy, quỹ giải trí, hoạt động đã đồng bộ, 10 thay đổi gần nhất và ô nhập số phút và lời nhắn gửi ba mẹ. Dùng IPC có xác thực hiện hành, không đưa bearer của thiết bị vào UI. Đóng cửa sổ thu về tray; mở từ icon hoặc Start. Cửa sổ preview có thể thử an toàn bằng `python -m agent.child_window --preview`; đây chỉ là dữ liệu mẫu, không chạy service/lease/enforcement. [Hướng dẫn](../docs/CHILD_APP.md)
 
 D036 dùng `app_groups.py` để đối chiếu tên hoặc SHA-256, áp dụng trạng thái khóa, giờ và quỹ nhóm. `entertainment.py` ghi số giây foreground theo nhóm và vào quỹ giải trí khi nhóm chọn chế độ đó. Cập nhật server trước agent. Sau đó cập nhật agent trên lab trẻ để áp dụng quy tắc nhóm. Tệp được đổi tên vẫn nhận diện qua SHA-256. Dữ liệu giữa nhiều máy có độ trễ heartbeat và dùng lại số đã nhận trong ngày khi mất mạng.
 
@@ -46,7 +48,7 @@ Nhánh NC D018 mặc định tắt: thêm `-DisableBrowserDoh` khi cài lab sẽ
 
 ## Gỡ và phục hồi
 
-Ưu tiên gỡ thiết bị trong dashboard khi online để thu hồi token/gửi xóa cache. Sau đó, Administrator trên máy lab:
+Trong **Thiết bị & ghép đôi**, thu hồi thiết bị khi còn kết nối và chờ xác nhận xóa. Sau đó gỡ KidSafe từ **Settings → Apps → Installed apps** trên máy của con. Nếu đã cài từ mã nguồn, chạy lệnh sau bằng tài khoản quản trị trên máy lab.
 
 ```powershell
 & 'C:\Program Files\KidSafe\agent\scripts\Uninstall-ChildLab.ps1' -ChildLab

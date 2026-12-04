@@ -14,7 +14,8 @@ parser = argparse.ArgumentParser(description='Safely check the native child UI w
 parser.add_argument('--output', type=Path, default=Path('.tmp/child-ui'))
 out = parser.parse_args().output
 out.mkdir(parents=True, exist_ok=True)
-window = ChildWindow(lambda minutes: {}, preview=True)
+received = []
+window = ChildWindow(lambda minutes, message: received.append((minutes, message)) or {'queued': True}, preview=True)
 window.update({'name':'An','remaining_sec':4200,'budget_sec':7200,
                'entertainment_remaining_sec':1500,'entertainment_quota_sec':2700,
                'request_history':[{'ts':'2026-11-07T01:00:00+00:00','requested_minutes':5,
@@ -43,9 +44,22 @@ def capture(name):
 
 try:
     capture('child-native.png')
-    assert '70 phút' in G.GetWindowText(window.controls[4])
+    window.lock_warning('parent_lock')
+    time.sleep(.2)
+    assert G.IsWindowVisible(window.warning_hwnd)
+    assert 'sắp khóa máy' in G.GetWindowText(window.warning_hwnd)
+    window.lock_warning(None)
+    time.sleep(.2)
+    assert window.warning_hwnd is None
+    assert '70 / 120 phút' in G.GetWindowText(window.controls[4])
     assert 'notepad.exe' in G.GetWindowText(window.controls[201])
-    assert G.SendMessage(window.controls[102],0x146,0,0)==3 # CB_GETCOUNT
+    window.preview = False
+    G.SetWindowText(window.controls[102], '23')
+    G.SetWindowText(window.controls[106], 'Nay em có lịch học ngoài giờ.')
+    G.SendMessage(window.hwnd,0x111,101,0)
+    time.sleep(.2)
+    assert received == [(23, 'Nay em có lịch học ngoài giờ.')]
+    window.preview = True
     G.SendMessage(window.hwnd,0x111,104,0);time.sleep(.2)
     assert G.IsWindowVisible(window.controls[203]) and not G.IsWindowVisible(window.controls[201])
     assert 'Ba mẹ đã mở khóa' in G.GetWindowText(window.controls[203])
@@ -65,7 +79,7 @@ try:
     capture('child-small.png')
     window.update({});time.sleep(.2)
     assert G.GetWindowText(window.controls[4])=='Đang chờ KidSafe…'
-    (out/'native.json').write_text(json.dumps({'window':True,'tabs':True,'request_choices':3,'small_window_controls_fit':True,'unknown_not_zero':True},indent=2))
-    print('PASS native window, activity/audit tabs, three request choices, minimum size and disconnected state')
+    (out/'native.json').write_text(json.dumps({'window':True,'tabs':True,'custom_request':True,'small_window_controls_fit':True,'unknown_not_zero':True},indent=2))
+    print('PASS native window, tabs, custom minutes and message, minimum size and disconnected state')
 finally:
     window.close();window.thread.join(3)

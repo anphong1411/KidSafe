@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 import re
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 import tldextract
 
 
@@ -99,7 +99,8 @@ def default_app_groups():
 
 class PolicyInput(Strict):
     weekday_quota_sec: int = Field(default=7200, ge=0, le=86400)
-    weekend_quota_sec: int = Field(default=7200, ge=0, le=86400)
+    weekend_quota_sec: int = Field(default=9000, ge=0, le=86400)
+    holiday_dates: list[str] = Field(default_factory=list, max_length=366)
     entertainment_quota_sec: int = Field(default=3600, ge=0, le=86400)
     entertainment_apps: list[str] = Field(default_factory=list, max_length=1000)
     timezone: str = "Asia/Ho_Chi_Minh"
@@ -110,6 +111,14 @@ class PolicyInput(Strict):
     blocked_domains: list[str] = Field(default_factory=list, max_length=2000)
     blocked_categories: list[DomainCategory] = Field(default_factory=lambda: ["age_inappropriate"])
     safesearch: bool = True
+
+    @field_validator("holiday_dates")
+    @classmethod
+    def calendar_dates(cls, dates):
+        for value in dates:
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError("Use an ISO calendar date")
+        return sorted(set(dates))
 
     @model_validator(mode="after")
     def valid_entertainment_quota(self):
@@ -259,6 +268,14 @@ class EventInput(Strict):
 
 class EventBatch(Strict):
     events: list[EventInput] = Field(min_length=1, max_length=500)
+    request_notes: dict[str, Annotated[str, Field(min_length=1, max_length=200)]] = Field(default_factory=dict, max_length=500)
+
+    @model_validator(mode="after")
+    def match_request_notes(self):
+        allowed = {str(index) for index, event in enumerate(self.events) if event.type == "unlock_request"}
+        if self.request_notes.keys() - allowed or any(any(ord(c) < 32 for c in note) for note in self.request_notes.values()):
+            raise ValueError("Messages must belong to a time request in this batch")
+        return self
 
 
 class Heartbeat(Strict):
@@ -272,7 +289,20 @@ class Heartbeat(Strict):
     group_used_sec: GroupSeconds | None = None
 
 
-DecisionReason = Literal["", "Đã đến giờ nghỉ.", "Em cần chuẩn bị cho buổi học.", "Để em hoàn thành việc đang làm."]
+def _clean_reason(value):
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("Lý do phải là chuỗi văn bản.")
+    cleaned = " ".join(value.split())
+    if any(ord(ch) < 32 for ch in cleaned):
+        raise ValueError("Lý do không được chứa ký tự điều khiển.")
+    if len(cleaned) > 200:
+        raise ValueError("Lý do tối đa 200 ký tự.")
+    return cleaned
+
+
+DecisionReason = Annotated[str, BeforeValidator(_clean_reason)]
 
 
 class DeclineRequest(Strict):
@@ -284,7 +314,14 @@ class DeclineRequest(Strict):
 class CommandInput(Strict):
     reason: DecisionReason = ""
     device_id: str
-    type: Literal["lock", "unlock", "add_time"]
+    type: Literal["lock", "unlock", "add_time", "normal"]
+    minutes: int | None = Field(default=None, ge=1, le=1440)
+
+    @model_validator(mode="after")
+    def valid_minutes_for_type(self):
+        if self.minutes is not None and self.type != "add_time":
+            raise ValueError("Chỉ lệnh cộng thêm giờ mới nhận số phút tùy chọn.")
+        return self
 
 
 class TransferInput(Strict):

@@ -154,3 +154,49 @@ def test_group_window_custom_quota_and_absolute_block(tmp_path):
     assert 'hết thời gian' in groups.block_notice('browser.exe', '', saturday, counter)[1]
     assert counter.used('2026-11-07') == 0
     store.close()
+
+
+def test_browser_youtube_dns_counts_entertainment_and_blocks_on_exhaustion(tmp_path):
+    import time
+    from dnslib import DNSRecord, RCODE
+    from agent.dns_proxy import Resolver
+    runtime = Runtime.__new__(Runtime)
+    runtime.guard = RLock()
+    runtime.store = Store(tmp_path / 'web_ent.db')
+    runtime.entertainment = EntertainmentCounter(runtime.store)
+    runtime.command_notices = []
+    runtime.last_web_entertainment = None
+    runtime.entertainment_notice_day = None
+    current = datetime(2026, 11, 5, 20, tzinfo=timezone.utc)
+    runtime.engine = SimpleNamespace(current_day=lambda: current, trusted=current.timestamp())
+    runtime.policy = dict(timezone='UTC', entertainment_quota_sec=5,
+                          weekday_quota_sec=600, weekend_quota_sec=600, app_groups={})
+    runtime.app_groups = AppGroups(runtime.policy)
+
+    runtime.record_group_usage('chrome.exe', 'deadbeef' * 8, 3)
+    assert runtime.entertainment.used('2026-11-05') == 0
+
+    runtime.last_web_entertainment = (time.monotonic(), 'video')
+    runtime.record_group_usage('notepad.exe', 'deadbeef' * 8, 3)
+    assert runtime.entertainment.used('2026-11-05') == 0
+
+    runtime.record_group_usage('chrome.exe', 'deadbeef' * 8, 3)
+    assert runtime.entertainment.used('2026-11-05') == 3
+    assert not runtime.is_entertainment_blocked('www.youtube.com')
+
+    runtime.record_group_usage('chrome.exe', 'deadbeef' * 8, 2)
+    assert runtime.entertainment.used('2026-11-05') == 5
+    assert runtime.is_entertainment_blocked('www.youtube.com')
+    assert not runtime.is_entertainment_blocked('khanacademy.org')
+    assert len(runtime.command_notices) == 1
+
+    def fake_upstream(raw, tcp=False):
+        q = DNSRecord.parse(raw)
+        return q.reply().pack()
+
+    resolver = Resolver((), upstream_query=fake_upstream, dynamic_block=runtime.is_entertainment_blocked, safesearch=False)
+    blocked_reply = DNSRecord.parse(resolver.resolve(DNSRecord.question('www.youtube.com').pack()))
+    allowed_reply = DNSRecord.parse(resolver.resolve(DNSRecord.question('khanacademy.org').pack()))
+    assert blocked_reply.header.rcode == RCODE.NXDOMAIN
+    assert allowed_reply.header.rcode == RCODE.NOERROR
+    runtime.store.close()

@@ -44,7 +44,7 @@ DOH_ENDPOINTS = frozenset({"dns.google", "cloudflare-dns.com", "mozilla.cloudfla
 
 
 class Resolver:
-    def __init__(self, blocked_domains=(), upstream=("1.1.1.1", 53), *, safesearch=True, block_doh=False, timeout=2, on_query=None, upstream_query=None, cache_size=2048):
+    def __init__(self, blocked_domains=(), upstream=("1.1.1.1", 53), *, safesearch=True, block_doh=False, timeout=2, on_query=None, upstream_query=None, cache_size=2048, dynamic_block=None):
         if upstream[0] in ("127.0.0.1", "::1") and upstream[1] == 53:
             raise ValueError("Upstream cannot loop back to local port 53")
         self.blocked = frozenset(normalize_domain(d) for d in blocked_domains)
@@ -53,6 +53,7 @@ class Resolver:
         self.on_query = on_query or (lambda domain, blocked: None)
         self.upstream_query = upstream_query or self.forward
         self.cache, self.cache_size = OrderedDict(), cache_size
+        self.dynamic_block = dynamic_block
         self.lock = threading.Lock()
 
     @staticmethod
@@ -100,7 +101,9 @@ class Resolver:
         name = normalize_domain(query.q.qname, allow_underscore=True)
         reply = query.reply()
         reply.header.ra = 1
-        blocked = any(matches(name, rule) for rule in self.blocked) or self.block_doh and any(matches(name, rule) for rule in DOH_ENDPOINTS)
+        blocked = (any(matches(name, rule) for rule in self.blocked)
+                   or self.block_doh and any(matches(name, rule) for rule in DOH_ENDPOINTS)
+                   or bool(self.dynamic_block and self.dynamic_block(name)))
         subject = event_domain(name)
         def record(blocked):
             if subject:

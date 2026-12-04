@@ -151,3 +151,72 @@ def test_real_pinned_websocket_urgent_command(live_server, tmp_path, record_prop
             thread.join(timeout=7)
             assert not thread.is_alive()
         store.close()
+
+
+def test_request_and_approval_use_fast_path_between_heartbeats(live_server, tmp_path, record_property):
+    from agent.enforcer import Enforcer
+    from agent.entertainment import EntertainmentCounter
+    from agent.runtime import Runtime
+
+    origin, pin, ca, password = live_server
+    runtime = Runtime.__new__(Runtime)
+    runtime.stop, runtime.network_wake = threading.Event(), threading.Event()
+    runtime.guard = threading.RLock()
+    runtime.store = Store(tmp_path / 'request.db')
+    workers = []
+    try:
+        with httpx.Client(base_url=origin, verify=ssl.create_default_context(cafile=str(ca)), trust_env=False) as parent:
+            login = parent.post('/api/auth/login', json={'username':'test-parent','password':password})
+            parent.headers['X-CSRF-Token'] = login.json()['csrf_token']
+            cid = parent.post('/api/children', json={'name':'QA'}).json()['id']
+            route = f'/api/children/{cid}'
+            code = parent.post(route+'/enroll-codes', json={'consent':True}).json()['code']
+            transport = PinnedHTTPS(origin, ca, pin)
+            enrollment = transport.request('POST','/api/device/enroll',{'code':code,'fingerprint':str(uuid4()),'name':'QA'})
+            runtime.policy = enrollment['policy']['payload']
+            runtime.sync = DeviceSync(runtime.store, transport, enrollment, enrollment['signing_public_key'])
+            runtime.store.put('trusted_time', time.time())
+            runtime.engine = Enforcer(runtime.store, runtime.policy, time.monotonic, time.time)
+            runtime.entertainment = EntertainmentCounter(runtime.store)
+            runtime.observation = {'locked':False,'idle_seconds':0}
+            runtime.command_notices = []
+            for target in (runtime.sync.websocket, runtime.network):
+                workers.append(threading.Thread(target=target, daemon=True))
+                workers[-1].start()
+            deadline = time.monotonic() + 5
+            while not runtime.store.get('child_view_synced'):
+                assert time.monotonic() < deadline
+                time.sleep(.02)
+            start = time.monotonic()
+            assert runtime.request_time(17, 'Học thêm')['queued']
+            while True:
+                pending = parent.get(route+'/reports').json()['pending_requests']
+                if pending: break
+                assert time.monotonic() - start < 5
+                time.sleep(.04)
+            record_property('request_to_parent_seconds',time.monotonic()-start)
+            request = pending[0]
+            assert request['message'] == 'Học thêm'
+            before = runtime.engine.budget()
+            start = time.monotonic()
+            parent.post(route+'/commands',json={'device_id':enrollment['device_id'],'type':'add_time','reason':'Được nhé con.'},
+                        headers={'Idempotency-Key':f"request-{enrollment['device_id']}-{request['ts']}"}).raise_for_status()
+            while True:
+                with runtime.guard:
+                    runtime.apply_incoming()
+                    view = runtime.child_view()
+                if view['budget_sec'] != before: break
+                assert time.monotonic()-start < 5
+                time.sleep(.025)
+            assert view['budget_sec'] == before + 17*60
+            assert view['decision_notice']['reason'] == view['request']['reason'] == 'Được nhé con.'
+            record_property('approve_to_budget_and_message_seconds',time.monotonic()-start)
+    finally:
+        runtime.stop.set()
+        runtime.network_wake.set()
+        if workers:
+            runtime.sync.stop_event.set()
+        for worker in workers:
+            worker.join(12)
+            assert not worker.is_alive()
+        runtime.store.close()

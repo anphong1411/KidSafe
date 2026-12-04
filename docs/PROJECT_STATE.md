@@ -1,5 +1,7 @@
 # Trạng thái dự án và điểm tiếp tục
 
+**2026-12-04.** Bộ cài 1.3.0 đã build. Hồ sơ mới mặc định 120/150 phút, có lịch nghỉ do ba mẹ chọn. App gửi số phút và lời nhắn, trình bày quỹ còn/tổng và giữ cảnh báo đến lần tray lấy trạng thái. Xem [nhật ký kiểm chứng](IMPLEMENTATION_LOG.md) và [hướng dẫn ghép lại khi máy cũ giữ giờ](CHILD_APP.md).
+
 **Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
 
 ## 2026-12-03 · Phản hồi lời xin thêm giờ

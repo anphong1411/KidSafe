@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Python,
     [Parameter(Mandatory)][string]$ServerUrl,
@@ -29,8 +29,16 @@ if (($BundledRuntime -and -not $CaPem) -or (-not $BundledRuntime -and -not $CaFi
 $childAccount = [Security.Principal.NTAccount]::new($ChildUser)
 $childSid = $childAccount.Translate([Security.Principal.SecurityIdentifier])
 $resolvedChildUser = $childSid.Translate([Security.Principal.NTAccount]).Value
-$admins = Get-LocalGroupMember -SID 'S-1-5-32-544'
-if (@($admins | Where-Object { $_.SID -eq $childSid }).Count) { throw 'Child account must be a standard user, not Administrators.' }
+$admins = @(try {
+    Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | ForEach-Object { $_.SID }
+} catch {
+    $groupName = ([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+    ([ADSI]"WinNT://$env:COMPUTERNAME/$groupName,group").Invoke('Members') | ForEach-Object {
+        $bytes = $_.GetType().InvokeMember('objectSid', 'GetProperty', $null, $_, $null)
+        [Security.Principal.SecurityIdentifier]::new([byte[]]$bytes, 0)
+    }
+})
+if (@($admins | Where-Object { $_ -eq $childSid }).Count) { throw 'Child account must be a standard user, not Administrators.' }
 if (Get-Service -Name KidSafe -ErrorAction SilentlyContinue) { throw 'KidSafe already installed. Uninstall safely before reinstalling.' }
 if (-not $BundledRuntime -and (Test-Path -LiteralPath $installRoot)) { throw 'Install destination already exists; choose a new protected directory.' }
 foreach ($task in @('KidSafe visible tray','KidSafe service at child logon')) {
@@ -95,7 +103,7 @@ try {
     $random.GetBytes($bytes)
     $fingerprint = [Convert]::ToBase64String($bytes)
     $trayConfig = Join-Path $trayRoot 'config.json'
-    @{lab_enforcement=$true;ipc_token=$ipcToken;ipc_port=17843} | ConvertTo-Json | Set-Content -LiteralPath $trayConfig -Encoding UTF8
+    @{lab_enforcement=$true;ipc_token=$ipcToken;ipc_port=17843;service_name='KidSafe'} | ConvertTo-Json | Set-Content -LiteralPath $trayConfig -Encoding UTF8
     $config = @{
         lab_enforcement=$true; server_url=$ServerUrl; ca_file=(Join-Path $serviceRoot 'ca.crt'); certificate_pin=$CertificatePin;
         signing_public_key=$SigningPublicKey; database=(Join-Path $serviceRoot 'cache.db'); enrollment_code=$EnrollmentCode.Replace('-', '').ToUpperInvariant();
@@ -110,6 +118,13 @@ try {
     if ($BundledRuntime) {
         $image = '"' + $agentPython + '" -I -m agent.service --run-service'
         New-Service -Name KidSafe -BinaryPathName $image -DisplayName 'KidSafe' -StartupType Automatic | Out-Null
+        $sddl = (& sc.exe sdshow KidSafe | Where-Object { $_ -match '^\s*D:' } | Select-Object -First 1).Trim()
+        if ($sddl) {
+            $ace = "(A;;CCLCRPLO;;;$($childSid.Value))"
+            $updatedSddl = if ($sddl -match 'S:\(') { $sddl -replace 'S:\(', ($ace + 'S:(') } else { $sddl + $ace }
+            & sc.exe sdset KidSafe $updatedSddl | Out-Null
+            if ($LASTEXITCODE) { throw 'Service permissions configuration failed.' }
+        }
     } else {
         Push-Location -LiteralPath $installRoot
         try {
@@ -123,14 +138,18 @@ try {
     & sc.exe failureflag KidSafe 1
     if ($LASTEXITCODE) { throw 'SCM recovery flag configuration failed.' }
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $resolvedChildUser
+    $sessionTriggerClass = Get-CimClass -Namespace Root/Microsoft/Windows/TaskScheduler -ClassName MSFT_TaskSessionStateChangeTrigger
+    $unlockTrigger = New-CimInstance -CimClass $sessionTriggerClass -ClientOnly -Property @{ StateChange = 8; Enabled = $true; UserId = $resolvedChildUser }
+    $connectTrigger = New-CimInstance -CimClass $sessionTriggerClass -ClientOnly -Property @{ StateChange = 1; Enabled = $true; UserId = $resolvedChildUser }
+    $triggers = @($trigger, $unlockTrigger, $connectTrigger)
     $trayAction = New-ScheduledTaskAction -Execute $trayPython -Argument ('-I "' + $config.tray_script + '" --config "' + $trayConfig + '"') -WorkingDirectory $installRoot
     $trayPrincipal = New-ScheduledTaskPrincipal -UserId $resolvedChildUser -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    Register-ScheduledTask -TaskName 'KidSafe visible tray' -Action $trayAction -Trigger $trigger -Principal $trayPrincipal -Settings $settings | Out-Null
+    Register-ScheduledTask -TaskName 'KidSafe visible tray' -Action $trayAction -Trigger $triggers -Principal $trayPrincipal -Settings $settings | Out-Null
     $registeredTasks += 'KidSafe visible tray'
     $startAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Service -Name KidSafe"'
     $systemPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-    Register-ScheduledTask -TaskName 'KidSafe service at child logon' -Action $startAction -Trigger $trigger -Principal $systemPrincipal -Settings $settings | Out-Null
+    Register-ScheduledTask -TaskName 'KidSafe service at child logon' -Action $startAction -Trigger $triggers -Principal $systemPrincipal -Settings $settings | Out-Null
     $registeredTasks += 'KidSafe service at child logon'
     if ($BundledRuntime) {
         $readyPath = Join-Path $serviceRoot 'setup-ready'

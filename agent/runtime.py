@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import queue
 import threading
@@ -21,7 +22,7 @@ from agent.transport import PinnedHTTPS, HTTPFailure
 from agent.windows import unprotect_secret, verify_tray_peer
 from agent.apps import AppMonitor, AppRules
 from agent.app_groups import AppGroups
-from agent.entertainment import EntertainmentCounter
+from agent.entertainment import BROWSER_EXECUTABLES, EntertainmentCounter, classify_web_domain
 
 
 class Runtime:
@@ -31,6 +32,8 @@ class Runtime:
         if self.config.get('lab_enforcement') is not True:
             raise ValueError('Child lab configuration required')
         self.stop = stop or threading.Event()
+        self.network_wake = threading.Event()
+        self.initial_sync = threading.Event()
         self.store = Store(self.config['database'])
         encrypted = self.store.get('credentials_dpapi')
         self.cleanup_complete = self.store.get('deletion_generation') is not None and not encrypted
@@ -70,6 +73,9 @@ class Runtime:
         self.guard = threading.RLock()
         self.monitor_guard = threading.Lock()
         self.snapshot = {'stop': False, 'reason': None, 'warnings': []}
+        self.command_notices = []
+        self.last_web_entertainment = None
+        self.entertainment_notice_day = None
         self.observation = {'locked': True, 'idle_seconds': 301}
         self.ipc = None
         self.dns = None
@@ -96,6 +102,30 @@ class Runtime:
                     elapsed, self.engine.trusted, self.policy['timezone'], group=group,
                     entertainment=self.app_groups.mode(group) == 'entertainment',
                 )
+                return
+            if name.casefold() in BROWSER_EXECUTABLES:
+                web_ent = getattr(self, 'last_web_entertainment', None)
+                if web_ent and (time.monotonic() - web_ent[0]) <= 300:
+                    day = self.engine.current_day().date().isoformat()
+                    was_exhausted = self.entertainment.exhausted(day, self.app_groups.quota)
+                    self.entertainment.record_interval(
+                        elapsed, self.engine.trusted, self.policy['timezone'], group=web_ent[1],
+                        entertainment=True,
+                    )
+                    if not was_exhausted and self.entertainment.exhausted(day, self.app_groups.quota):
+                        if getattr(self, 'entertainment_notice_day', None) != day:
+                            self.entertainment_notice_day = day
+                            if hasattr(self, 'command_notices'):
+                                self.command_notices.append(
+                                    'Em đã hết thời gian giải trí hôm nay. Trò chơi và trang xem video tạm khóa; em vẫn dùng máy làm việc khác trong thời gian còn lại nhé.'
+                                )
+
+    def is_entertainment_blocked(self, hostname):
+        with self.guard:
+            day = self.engine.current_day().date().isoformat()
+            if not self.entertainment.exhausted(day, self.app_groups.quota):
+                return False
+            return classify_web_domain(hostname) in ('video', 'games')
 
     def group_block(self, name, digest):
         with self.guard:
@@ -126,19 +156,24 @@ class Runtime:
             shown = payload.get('decision_notice_ack')
             if isinstance(shown, str):
                 history = self.store.get('child_view', {}).get('request_history', [])
-                if any(item['ts'] == shown and item['status'] != 'pending' for item in history):
+                if shown in self.store.get('applied_approvals', {}) or any(item['ts'] == shown and item['status'] != 'pending' for item in history):
                     seen = self.store.get('shown_decisions', [])
                     if shown not in seen:
                         self.store.put('shown_decisions', [*seen, shown])
             self.engine.visible()
 
-    def status(self):
+    def status(self, *, consume=False):
         with self.guard:
             result = dict(self.snapshot)
             result['child_view'] = self.child_view()
             if self.explanation:
                 result['explanation'] = {key: self.explanation[key] for key in ('id', 'subject', 'text')}
-            self.snapshot['warnings'] = []
+            if self.command_notices:
+                result['notices'] = list(self.command_notices)
+                if consume:
+                    self.command_notices.clear()
+            if consume:
+                self.snapshot['warnings'] = []
             return result
 
     def child_view(self):
@@ -146,9 +181,15 @@ class Runtime:
         normal, _ = self.engine.usage()
         cached = self.store.get('child_view', {})
         history = cached.get('request_history', [])
+        approvals = self.store.get('applied_approvals', {})
+        if approvals:
+            rows = {item['ts']: item for item in history}
+            for ts, approval in approvals.items():
+                rows[ts] = {**rows.get(ts, {}), **approval}
+            history = sorted(rows.values(), key=lambda item: item['ts'], reverse=True)
         seen = set(self.store.get('shown_decisions', []))
         notice = next((item for item in reversed(history)
-                       if item['status'] in ('sent', 'acknowledged', 'declined') and item['ts'] not in seen), None)
+                       if item['status'] in ('acknowledged', 'declined') and item['ts'] not in seen), None)
         if cached.get('day') != day:
             cached = {'name': cached.get('name', ''), 'top_apps': [], 'top_domains': [], 'audit': cached.get('audit', [])}
         peer = self.store.get('entertainment_peer_usage', {})
@@ -159,17 +200,20 @@ class Runtime:
         server_request = next((item for item in history if requested and item['ts'] == requested['ts']),
                               cached.get('last_request'))
         if requested and server_request and server_request.get('ts') == requested['ts']:
-            requested = {**requested, 'status': server_request['status']}
-        return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, int(self.engine.budget() - normal)),
-                'budget_sec': int(self.engine.budget()), 'entertainment_quota_sec': self.policy.get('entertainment_quota_sec', 0),
+            requested = {**requested, 'status': server_request['status'], 'reason': server_request.get('reason', '')}
+        budget = self.engine.budget(day)
+        return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, math.ceil(budget - normal)),
+                'budget_sec': int(budget), 'entertainment_quota_sec': self.policy.get('entertainment_quota_sec', 0),
                 'entertainment_remaining_sec': max(0, int(self.policy.get('entertainment_quota_sec', 0) - entertainment_used)),
                 'reason': self.engine.reason(), 'request': requested, 'request_history': history, 'decision_notice': notice,
                 'override_active': self.store.get('override_until', 0) > self.engine.trusted and self.engine.reason() is None,
                 'offline': self.engine.trusted - self.store.get('child_view_synced', 0) > 75}
 
-    def request_time(self, minutes):
-        if type(minutes) is not int or minutes not in (5, 10, 15):
-            raise ValueError('Choose 5, 10 or 15 minutes')
+    def request_time(self, minutes, message=''):
+        if type(minutes) is not int or not 1 <= minutes <= 1440:
+            raise ValueError('Choose between 1 and 1440 minutes')
+        if not isinstance(message, str) or len(message) > 200 or any(ord(ch) < 32 for ch in message):
+            raise ValueError('Invalid request message')
         with self.guard:
             current = self.child_view().get('request')
             if current and current['status'] not in ('acknowledged', 'declined') and self.engine.trusted - current['created'] < 600:
@@ -181,7 +225,9 @@ class Runtime:
                      'child_id': self.sync.credentials['child_id'], 'type': 'unlock_request',
                      'subject': 'more_time', 'duration_sec': minutes * 60,
                      'policy_id': str(self.policy.get('policy_id', self.policy['version']))}
-            queued = self.store.queue(event, state_updates={'time_request': metadata})
+            queued = self.store.queue(event, state_updates={'time_request': metadata}, request_note=message.strip())
+            if queued:
+                self.network_wake.set()
             return {'queued': bool(queued), 'offline': self.child_view()['offline']}
 
     def explain(self, subject):
@@ -212,19 +258,42 @@ class Runtime:
                             'deadline': time.monotonic() + 4}
         return None
 
+    def _log(self, message):
+        config_path = getattr(self, 'config_path', None)
+        if not config_path:
+            return
+        try:
+            path = config_path.with_name('service.log')
+            if path.exists() and path.stat().st_size > 65536:
+                path.write_text('', encoding='utf-8')
+            with path.open('a', encoding='utf-8') as handle:
+                handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+        except OSError:
+            pass
+
     def dns_start(self):
         upstream = ('1.1.1.3', 53) if 'age_inappropriate' in self.policy.get('blocked_categories', []) else tuple(self.config['upstream'])
+        def on_dns_query(queried_domain, blocked):
+            self.event('blocked_domain' if blocked else 'domain_query', queried_domain)
+            if not blocked:
+                kind = classify_web_domain(queried_domain)
+                if kind in ('video', 'games'):
+                    with self.guard:
+                        self.last_web_entertainment = (time.monotonic(), kind)
+                elif kind == 'education':
+                    with self.guard:
+                        self.last_web_entertainment = None
         resolver = Resolver(self.policy['blocked_domains'], upstream,
                             safesearch=self.policy['safesearch'],
                             block_doh=self.config.get('block_doh', False),
-                            on_query=lambda domain, blocked: self.event('blocked_domain' if blocked else 'domain_query', domain))
+                            dynamic_block=self.is_entertainment_blocked,
+                            on_query=on_dns_query)
         self.dns = DNSProxy(resolver).start()
         try:
             self.dns_v6 = DNSProxy(resolver, host='::1').start()
-        except BaseException:
-            self.dns.stop()
-            self.dns = None
-            raise
+        except OSError as error:
+            self._log(f'IPv6 DNS loopback unavailable ({error}); continuing with IPv4')
+            self.dns_v6 = None
 
     def dns_configuration(self, action):
         if not self.config.get('manage_dns', False):
@@ -268,29 +337,46 @@ class Runtime:
         start = time.monotonic()
         slot = 0
         while not self.stop.is_set():
+            urgent = self.network_wake.is_set()
+            if urgent:
+                self.network_wake.clear()
+            scheduled = time.monotonic() >= start + slot * 30
             try:
-                if slot % 2 == 0:
-                    self.sync.heartbeat(self.heartbeat())
-                else:
-                    self.sync.refresh_policy(self.policy['version'])
+                if scheduled:
+                    if slot % 2 == 0:
+                        self.sync.heartbeat(self.heartbeat())
+                        if getattr(self, 'initial_sync', None):
+                            self.initial_sync.set()
+                    else:
+                        self.sync.refresh_policy(self.policy['version'])
+                if urgent and self.store.get('deletion_generation') is None:
+                    self.sync.flush_pending(requests_only=True)
                 view = self.sync.call('GET', '/api/device/child-view')
                 with self.guard:
                     if self.store.get('deletion_generation') is None:
                         with self.store.transaction() as db:
                             self.store.write(db, 'child_view', view)
                             self.store.write(db, 'child_view_synced', self.engine.trusted)
-            except Exception:
+                            approvals = self.store.get('applied_approvals', {})
+                            if approvals:
+                                confirmed = {row['ts'] for row in view.get('request_history', []) if row['status'] == 'acknowledged'}
+                                self.store.write(db, 'applied_approvals', {ts: row for ts, row in approvals.items() if ts not in confirmed})
+            except Exception as error:
                 # Offline keeps signed policy/allocations. No secrets in logs.
-                pass
+                if getattr(self, 'initial_sync', None):
+                    self.initial_sync.set()
+                self._log(f'network sync deferred ({type(error).__name__}): {error}')
             try:
                 # Retention also runs offline; transparency snapshots must not
                 # keep old activity indefinitely while the server is unreachable.
-                self.store.prune(now=self.engine.trusted)
+                if scheduled:
+                    self.store.prune(now=self.engine.trusted)
             except Exception:
                 pass
             elapsed = time.monotonic() - start
-            slot = max(slot + 1, int(elapsed // 30) + 1)
-            self.stop.wait(slot * 30 - elapsed)
+            if scheduled:
+                slot = max(slot + 1, int(elapsed // 30) + 1)
+            self.network_wake.wait(max(0, slot * 30 - elapsed))
 
     def apps_worker(self):
         try:
@@ -304,7 +390,8 @@ class Runtime:
                 # the monotonic quota loop while reading executable files.
                 with self.monitor_guard:
                     self.monitor.tick(foreground_pid, active=active, tray_pid=tray_pid, enforce=not locked)
-        except Exception:
+        except Exception as error:
+            self._log(f'apps_worker failed ({type(error).__name__}): {error}')
             with self.guard:
                 self.snapshot = {'stop': True, 'reason': 'app_monitor_unavailable', 'warnings': []}
             self.stop.set()
@@ -319,6 +406,8 @@ class Runtime:
                 self.engine.sync_time(payload)
             elif kind == 'entertainment_usage':
                 self.entertainment.sync_peer_usage(*payload)
+            elif kind == 'sync_child_view':
+                self.network_wake.set()
             elif kind == 'policy':
                 limit = self.store.get('allocation_limit')
                 if limit and payload['version'] > limit.get('policy_version', 0) and all(payload['allocation'][key] == limit[key] for key in ('weekday_sec', 'weekend_sec')):
@@ -333,8 +422,17 @@ class Runtime:
                     self.dns_start()
             elif kind == 'command':
                 applied = self.engine.command(payload)
+                if applied and payload['type'] != 'delete_data':
+                    self.network_wake.set()
                 if applied and payload['type'] == 'unlock':
                     self.event('override_granted', 'parent_override')
+                    self.command_notices.append('Ba mẹ đã cho em mở máy. Em có thể đăng nhập lại vào Windows.')
+                elif applied and payload['type'] == 'normal':
+                    self.command_notices.append('Ba mẹ đã đưa máy về lịch và thời gian sử dụng bình thường.')
+                elif applied and payload['type'] == 'add_time' and not payload.get('request_ts'):
+                    mins = max(1, int(round(payload.get('seconds', 900) / 60)))
+                    reason = str(payload.get('reason') or '').strip()
+                    self.command_notices.append(f'Ba mẹ đã cộng thêm {mins} phút cho em. {reason}'.strip())
                 if payload['type'] == 'delete_data':
                     # Preserve only cleanup credentials until the server confirms ACK.
                     self.stop.set()
@@ -364,7 +462,7 @@ class Runtime:
             return
         config = self.config
         self.ipc = TrayIPC(config['ipc_token'], self.status, self.lease,
-                           self.request_time, port=config.get('ipc_port', 17843),
+                           self.request_time, port=config.get('ipc_port', 17843), lease_status=lambda: self.status(consume=True),
                            verify_peer=lambda payload, address: verify_tray_peer(payload, address,
                                port=config.get('ipc_port', 17843), python_exe=config['tray_python'],
                                tray_script=config['tray_script'], tray_config=config['tray_config'],
@@ -375,34 +473,50 @@ class Runtime:
             # Recover prior settings if a previous service process was killed.
             self.restore_network_configuration()
             # No DNS or enforcement until authenticated visible tray has checked in.
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + 45
             while self.engine.last_visible is None and time.monotonic() < deadline and not self.stop.wait(.1):
                 pass
             if self.engine.last_visible is None:
+                self._log('No verified visible tray lease received within 45s; stopping service')
                 return
-            self.dns_start()
-            self.dns_configuration('Apply')
-            self.browser_configuration('Apply')
-            for target in (self.network, self.sync.websocket, self.apps_worker):
+            # Start fetching current rights as soon as the tray is visible,
+            # including commands queued while the child was signed out.
+            for target in (self.network, self.sync.websocket):
                 thread = threading.Thread(target=target, daemon=True)
                 thread.start()
                 workers.append(thread)
+            self.dns_start()
+            self.dns_configuration('Apply')
+            self.browser_configuration('Apply')
+            monitor = threading.Thread(target=self.apps_worker, daemon=True)
+            monitor.start()
+            workers.append(monitor)
+            if self.engine.reason():
+                # Give the first online policy/time/command response a short
+                # opportunity to replace stale denial, then enforce the cache.
+                self.initial_sync.wait(1)
             previous_reason = None
             while not self.stop.wait(.5):
                 with self.guard:
                     self.apply_incoming()
                     if self.stop.is_set():
                         break
+                    pending_warnings = self.snapshot['warnings']
                     self.snapshot = self.engine.tick(**self.observation)
                     if self.snapshot['stop']:
                         break
                     for warning in self.snapshot['warnings']:
                         self.event('quota_warning', str(warning))
+                    self.snapshot['warnings'] = pending_warnings + self.snapshot['warnings']
                     if self.snapshot['reason'] and self.snapshot['reason'] != previous_reason:
                         self.event('locked', self.snapshot['reason'])
                     previous_reason = self.snapshot['reason']
+        except Exception as error:
+            self._log(f'Runtime error ({type(error).__name__}): {error}')
+            raise
         finally:
             self.stop.set()
+            self.network_wake.set()
             self.sync.stop_event.set()
             try:
                 # Flush foreground accounting only after the worker has stopped.

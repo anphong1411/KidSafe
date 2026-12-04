@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class TrayIPC:
-    def __init__(self, token, status, lease, request_time, *, port=17843, verify_peer=None):
+    def __init__(self, token, status, lease, request_time, *, port=17843, verify_peer=None, lease_status=None):
         if len(token) < 32:
             raise ValueError("IPC token needs at least 32 characters")
         verify_peer = verify_peer or (lambda payload, address: False)
@@ -42,13 +42,13 @@ class TrayIPC:
                         self.send_error(403)
                         return
                     lease(payload)
-                    result = status()
+                    result = (lease_status or status)()
                 elif self.command == "POST" and self.path == "/request-time":
                     minutes = payload.get('minutes', 15)
-                    if type(minutes) is not int or minutes not in (5, 10, 15):
+                    if type(minutes) is not int or not 1 <= minutes <= 1440:
                         self.send_error(400)
                         return
-                    result = request_time(minutes)
+                    result = request_time(minutes, payload.get('message', ''))
                 elif self.command == "GET" and self.path == "/status":
                     result = status()
                 else:

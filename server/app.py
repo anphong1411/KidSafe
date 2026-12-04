@@ -19,13 +19,13 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, delete, text
+from sqlalchemy import select, delete, func, text
 from sqlalchemy.exc import IntegrityError
 
 from .config import Settings
 from .audit_summary import summarize_audit
 from .database import Database
-from .models import Account, Audit, Batch, Child, Command, Device, DeviceToken, Enrollment, Session, TimeDecision, Transfer
+from .models import Account, Audit, Batch, Child, Command, Device, DeviceToken, Enrollment, HolidayCredit, RequestNote, Session, TimeDecision, Transfer
 from .schemas import AllocationInput, ChildAccountInput, ChildInput, CommandInput, Consent, Enroll, EventBatch, Heartbeat, Login, MoreTimeRequest, PolicyInput, Refresh, TransferInput, domain
 from .schemas import ChildPasswordInput, DeclineRequest, DOMAIN_INPUT_ERROR, Register, WebRuleChange, website_domain
 from .security import Crypto, canonical, digest, password_hash, password_verify, secret
@@ -103,6 +103,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with database.session() as db:
             db.execute(text("DELETE FROM events WHERE ts < :cutoff"), {"cutoff": cutoff})
             db.execute(delete(TimeDecision).where(TimeDecision.request_ts < cutoff))
+            db.execute(delete(RequestNote).where(RequestNote.request_ts < cutoff))
+            expired_credits = select(HolidayCredit.child_id).where(HolidayCredit.day < cutoff[:10])
+            for child in db.scalars(select(Child).where(Child.id.in_(expired_credits))):
+                child.version += 1
+            db.execute(delete(HolidayCredit).where(HolidayCredit.day < cutoff[:10]))
             db.execute(delete(Batch).where(Batch.created < now() - 90 * 86400))
             db.execute(delete(Audit).where(Audit.ts < cutoff))
             db.execute(delete(Session).where(Session.expires < now()))
@@ -238,8 +243,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      ip=crypto.encrypt(request.client.host if request.client else "unknown"), action=action,
                      old=crypto.encrypt(json.dumps(old, ensure_ascii=False)), new=crypto.encrypt(json.dumps(new, ensure_ascii=False))))
 
-    def policy_for(child, device):
+    def policy_for(child, device, db):
         payload = PolicyInput.model_validate_json(child.policy).model_dump()
+        if payload["holiday_dates"]:
+            credits = db.scalars(select(HolidayCredit).where(HolidayCredit.device_id == device.id))
+            payload["holiday_credit_sec"] = {row.day: row.seconds for row in credits if row.day in payload["holiday_dates"]}
+        else:
+            # Preserve the signed representation of pre-calendar policies.
+            del payload["holiday_dates"]
         payload.update(policy_id=f"{child.id}:{child.version}", version=child.version, child_id=child.id,
                        device_id=device.id, allocation={"weekday_sec": device.weekday_sec, "weekend_sec": device.weekend_sec},
                        offline_mode="keep_last", offline_after_days=3)
@@ -254,6 +265,54 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if device.allocation_effective_date and device.allocation_effective_date > today:
             return (max(device.weekday_sec, device.previous_weekday_sec), max(device.weekend_sec, device.previous_weekend_sec))
         return device.weekday_sec, device.weekend_sec
+
+    def unreserved_share(policy, devices, today):
+        shares = [reserved(device, today) for device in devices]
+        return {"weekday_sec": max(0, policy["weekday_quota_sec"] - sum(s[0] for s in shares)),
+                "weekend_sec": max(0, policy["weekend_quota_sec"] - sum(s[1] for s in shares))}
+
+    def assign_returned_share(device, peers, policy, tomorrow):
+        """Give a replacement the rights a deleted installation returned for tomorrow."""
+        if device.allocation_effective_date or not any(d.deleted_ack and d.allocation_effective_date == tomorrow for d in peers):
+            return
+        weekday = policy["weekday_quota_sec"] - sum(reserved(d, tomorrow)[0] for d in peers)
+        weekend = policy["weekend_quota_sec"] - sum(reserved(d, tomorrow)[1] for d in peers)
+        if weekday > device.weekday_sec or weekend > device.weekend_sec:
+            device.previous_weekday_sec, device.previous_weekend_sec = device.weekday_sec, device.weekend_sec
+            device.weekday_sec, device.weekend_sec = max(device.weekday_sec, weekday), max(device.weekend_sec, weekend)
+            device.allocation_effective_date = tomorrow
+
+    def reserve_holidays(db, child, policy):
+        # Owners of a cached policy can still spend a previously signed credit.
+        # Keep each reservation even if a parent removes and re-adds the date.
+        today = datetime.now(ZoneInfo(policy["timezone"])).date().isoformat()
+        devices = db.scalars(select(Device).where(Device.child_id == child.id).order_by(Device.id)).all()
+        credits = {(r.day, r.device_id): r for r in db.scalars(select(HolidayCredit).where(
+            HolidayCredit.child_id == child.id, HolidayCredit.day >= today))}
+        extra = max(0, policy["weekend_quota_sec"] - policy["weekday_quota_sec"])
+        dates = {day for day in policy.get("holiday_dates", []) if day >= today and date.fromisoformat(day).weekday() < 5}
+        for day in dates | {day for day, _ in credits}:
+            available = extra - sum(row.seconds for (d, _), row in credits.items() if d == day)
+            if available < 0:
+                raise HTTPException(409, "Một máy còn giữ giờ ngày lễ đã cấp. Hãy giữ phần chênh lệch đã dành cho ngày đó.")
+            if day not in dates or not available:
+                continue
+            for device in devices:
+                if device.revoked or available == 0:
+                    continue
+                if device.allocation_effective_date and day < device.allocation_effective_date:
+                    weekday, weekend = device.previous_weekday_sec, device.previous_weekend_sec
+                else:
+                    weekday, weekend = device.weekday_sec, device.weekend_sec
+                record = credits.get((day, device.id))
+                held = record.seconds if record else 0
+                amount = min(available, weekend - weekday - held)
+                if amount > 0:
+                    if record:
+                        record.seconds += amount
+                    else:
+                        db.add(HolidayCredit(day=day, device_id=device.id, child_id=child.id, seconds=amount))
+                    available -= amount
 
     def tokens(db, device):
         access, refresh = secret(), secret()
@@ -274,20 +333,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.add(command)
         return command
 
+    def command_expired(payload, current):
+        return (payload["type"] not in ("delete_data", "reduce_budget")
+                and datetime.fromisoformat(payload["expires_at"]).timestamp() <= current)
+
     def pending(db, device):
         # delete_data remains deliverable until ACK even if deletion was requested while offline.
         rows = db.scalars(select(Command).where(Command.device_id == device.id, Command.ack == False).order_by(Command.created, Command.id)).all()
         valid = [json.loads(row.payload) for row in rows]
         valid.sort(key=lambda value: value["sequence"])
-        return [crypto.envelope(value) for value in valid if value["type"] in ("delete_data", "reduce_budget") or datetime.fromisoformat(value["expires_at"]).timestamp() > now()]
+        current = now()
+        return [crypto.envelope(value) for value in valid if not command_expired(value, current)]
 
-    async def push(device_id):
+    async def push(device_id, body=None):
         socket = sockets.get(device_id)
         if socket:
             try:
-                with database.session() as db:
-                    device = db.get(Device, device_id)
-                    await socket.send_json({"commands": pending(db, device)})
+                if body is None:
+                    with database.session() as db:
+                        device = db.get(Device, device_id)
+                        body = {"commands": pending(db, device)}
+                await socket.send_json(body)
             except (RuntimeError, WebSocketDisconnect):
                 sockets.pop(device_id, None)
 
@@ -428,6 +494,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
               new={"username": target.username, "sessions_revoked": True})
         return {"username": target.username}
 
+    @app.get("/api/children/deletions")
+    def deletion_summary(actor=Depends(parent), db=Depends(db_session)):
+        deleted = select(Child.id).where(Child.deleted == True)
+        if actor.role == "parent":
+            deleted = deleted.where(Child.parent_id == actor.id)
+        pending_count = db.scalar(select(func.count(Device.id)).where(
+            Device.child_id.in_(deleted), Device.deleted_ack == False))
+        return {"pending_devices": pending_count}
+
     @app.get("/api/children/{child_id}/deletion-status")
     def deletion_status(child_id: str, actor=Depends(parent), db=Depends(db_session)):
         query = select(Child).where(Child.id == child_id)
@@ -443,14 +518,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.put("/api/children/{child_id}/policy")
     def write_policy(child_id: str, body: PolicyInput, request: Request, actor=Depends(parent), db=Depends(db_session)):
         child = owned(db, actor, child_id, True)
-        devices = db.scalars(select(Device).where(Device.child_id == child.id, Device.deleted_ack == False)).all()
+        expected = request.headers.get("If-Match")
+        if expected not in (None, "*", f'"{child.version}"'):
+            raise HTTPException(
+                412, "Quy tắc đã thay đổi. Sao chép nội dung đang nhập nếu cần, bấm Làm mới rồi chỉnh lại.",
+            )
+        devices = db.scalars(select(Device).where(Device.child_id == child.id)).all()
         # Never reduce a quota below still reserved recurring offline allocations.
         today = datetime.now(ZoneInfo(body.timezone)).date().isoformat()
         if sum(reserved(d, today)[0] for d in devices) > body.weekday_quota_sec or sum(reserved(d, today)[1] for d in devices) > body.weekend_quota_sec:
             raise HTTPException(409, "Hãy trả phần giờ máy đang giữ trong Thiết bị & ghép đôi trước khi giảm hạn mức.")
         old = json.loads(child.policy)
+        if "holiday_dates" not in body.model_fields_set:
+            body.holiday_dates = old.get("holiday_dates", [])
         if "app_groups" not in body.model_fields_set:
             body.app_groups = PolicyInput.model_validate(old).app_groups
+        devices = [device for device in devices if not device.deleted_ack]
+        # If the only active machine holds the whole existing quota, increases
+        # follow that machine. An explicitly split budget remains parent-managed.
+        if len(devices) == 1 and not devices[0].revoked and not devices[0].allocation_effective_date:
+            device = devices[0]
+            for period in ("weekday", "weekend"):
+                field = period + "_sec"
+                if getattr(device, field) == old[period + "_quota_sec"]:
+                    setattr(device, field, getattr(body, period + "_quota_sec"))
+        reserve_holidays(db, child, body.model_dump())
         child.policy, child.version = body.model_dump_json(), child.version + 1
         audit(db, request, actor, child_id, "update_policy", old, body.model_dump())
         return {"version": child.version}
@@ -506,17 +598,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.add(Enrollment(code_hash=digest(code), child_id=child.id, expires=now() + 600,
                           consent_at=stamp(), consent_ip=crypto.encrypt(request.client.host if request.client else "unknown")))
         audit(db, request, actor, child_id, "parental_consent", new={"consent": True, "expires_in": 600})
-        return {"code": code, "expires_in": 600}
+        policy = json.loads(child.policy)
+        today = datetime.now(ZoneInfo(policy['timezone'])).date().isoformat()
+        devices = db.scalars(select(Device).where(Device.child_id == child.id)).all()
+        return {"code": code, "expires_in": 600, "available_share": unreserved_share(policy, devices, today)}
 
     @app.get("/api/children/{child_id}/devices")
     def devices(child_id: str, actor=Depends(account), db=Depends(db_session)):
         owned(db, actor, child_id)
-        return [{"id": d.id, "name": crypto.decrypt(d.name_enc), "last_seen": d.last_seen, "revoked": d.revoked,
-                 "reported_policy_version": d.reported_policy_version, "status": d.status,
-                 "allocation": {"weekday_sec": d.weekday_sec, "weekend_sec": d.weekend_sec,
-                                "effective_date": d.allocation_effective_date, "previous_weekday_sec": d.previous_weekday_sec,
-                                "previous_weekend_sec": d.previous_weekend_sec}, "usage": json.loads(d.usage)}
-                for d in db.scalars(select(Device).where(Device.child_id == child_id))]
+        rows = db.scalars(select(Device).where(Device.child_id == child_id)).all()
+        state_commands = {}
+        current = now()
+        for row in db.scalars(select(Command).where(Command.child_id == child_id)):
+            payload = json.loads(row.payload)
+            if payload.get("type") not in ("lock", "unlock", "normal"):
+                continue
+            if not row.ack and command_expired(payload, current):
+                continue
+            prev = state_commands.get(row.device_id)
+            if not prev or payload.get("sequence", 0) > prev[0]:
+                state_commands[row.device_id] = (payload.get("sequence", 0), payload, row.ack)
+        result = []
+        for d in rows:
+            entry = state_commands.get(d.id)
+            mode, mode_pending = "normal", False
+            if entry:
+                _, payload, ack = entry
+                kind = payload["type"]
+                if kind == "unlock":
+                    exp = payload.get("expires_at")
+                    if exp and datetime.fromisoformat(exp).timestamp() > current:
+                        mode, mode_pending = "unlock", not ack
+                elif kind == "lock":
+                    mode, mode_pending = "lock", not ack
+                else:
+                    mode, mode_pending = "normal", not ack
+            result.append({
+                "id": d.id, "name": crypto.decrypt(d.name_enc), "last_seen": d.last_seen, "revoked": d.revoked,
+                "deleted_ack": d.deleted_ack,
+                "reported_policy_version": d.reported_policy_version, "status": d.status,
+                "control_mode": mode, "control_pending": mode_pending,
+                "allocation": {"weekday_sec": d.weekday_sec, "weekend_sec": d.weekend_sec,
+                               "effective_date": d.allocation_effective_date, "previous_weekday_sec": d.previous_weekday_sec,
+                               "previous_weekend_sec": d.previous_weekend_sec},
+                "usage": json.loads(d.usage),
+            })
+        return result
 
     @app.post("/api/device/enroll", status_code=201)
     def enroll(body: Enroll, db=Depends(db_session)):
@@ -537,13 +664,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         existing = db.scalars(select(Device).where(Device.child_id == child.id)).all()
         today = datetime.now(ZoneInfo(policy["timezone"])).date().isoformat()
         device = Device(id=uid(), child_id=child.id, fingerprint_hash=digest(body.fingerprint), name_enc=crypto.encrypt(body.name),
-                        weekday_sec=max(0, policy["weekday_quota_sec"] - sum(reserved(d, today)[0] for d in existing)),
-                        weekend_sec=max(0, policy["weekend_quota_sec"] - sum(reserved(d, today)[1] for d in existing)))
+                        **unreserved_share(policy, existing, today))
         db.add(device)
         db.flush()
+        tomorrow = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
+        assign_returned_share(device, existing, policy, tomorrow)
+        if policy.get("holiday_dates"):
+            # Enrollment can allocate previously unreserved holiday credits.
+            reserve_holidays(db, child, policy)
+            child.version += 1
         db.delete(code)
         result = tokens(db, device)
-        result["policy"] = policy_for(child, device)
+        result["policy"] = policy_for(child, device, db)
         return result
 
     @app.post("/api/device/refresh")
@@ -553,6 +685,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not token or token.kind != "refresh" or token.device_id != body.device_id:
             raise HTTPException(401, "Invalid refresh token")
         device = db.get(Device, body.device_id)
+        if not device:
+            raise HTTPException(401, "Device revoked")
         cleanup = any(json.loads(c.payload)["type"] == "delete_data" for c in db.scalars(select(Command).where(Command.device_id == device.id, Command.ack == False)))
         if token.expires <= now() and not cleanup:
             raise HTTPException(401, "Refresh token expired")
@@ -566,7 +700,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         child = db.get(Child, device.child_id)
         if child.deleted:
             raise HTTPException(410, "Data deletion pending; acknowledge delete command")
-        return policy_for(child, device)
+        return policy_for(child, device, db)
 
     @app.post("/api/device/heartbeat")
     def heartbeat(body: Heartbeat, device=Depends(device_auth), db=Depends(db_session)):
@@ -620,13 +754,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not 8 <= len(key) <= 128:
             raise HTTPException(400, "Idempotency-Key length must be 8–128")
         value = [event.model_dump(mode="json") for event in body.events]
-        content_hash = digest(canonical({"events": value}).decode())
+        content = {"events": value}
+        if body.request_notes:
+            content["request_notes"] = body.request_notes
+        content_hash = digest(canonical(content).decode())
         old = db.scalar(select(Batch).where(Batch.device_id == device.id, Batch.key == key))
         if old:
             if old.body_hash != content_hash:
                 raise HTTPException(409, "Idempotency key reused with different content")
             return {"accepted": len(value), "duplicate": True}
-        for event in body.events:
+        for index, event in enumerate(body.events):
             if event.device_id != device.id or event.child_id != child.id:
                 raise HTTPException(403, "Event ownership mismatch")
             try:
@@ -646,6 +783,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     raise HTTPException(422, "Domain subject must be a registered domain per Public Suffix List")
             data = event.model_dump(mode="json")
             data["ts"] = event.ts.isoformat()
+            if str(index) in body.request_notes:
+                db.add(RequestNote(device_id=device.id, child_id=child.id, request_ts=data["ts"],
+                                   message_enc=crypto.encrypt(body.request_notes[str(index)])))
             db.execute(text("INSERT INTO events(ts,device_id,child_id,type,subject,duration_sec,policy_id) VALUES(:ts,:device_id,:child_id,:type,:subject,:duration_sec,:policy_id)"), data)
         db.add(Batch(id=uid(), device_id=device.id, key=key, body_hash=content_hash, created=now()))
         try:
@@ -660,10 +800,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"child": child_id, "device": device_id, "ts": ts}).scalar_one_or_none()
         if seconds is None:
             raise HTTPException(404, "Yêu cầu xin thêm giờ không còn tồn tại.")
-        return seconds if seconds in (300, 600, 900) else 900
+        return requested_duration(seconds)
+
+    def requested_duration(seconds):
+        # Early agents sent a zero-duration request for the original 15-minute grant.
+        return seconds if 60 <= seconds <= 86400 and seconds % 60 == 0 else 900
 
     @app.post("/api/children/{child_id}/requests/decline")
-    def decline_request(child_id: str, body: DeclineRequest, request: Request, actor=Depends(parent), db=Depends(db_session)):
+    async def decline_request(child_id: str, body: DeclineRequest, request: Request, actor=Depends(parent), db=Depends(db_session)):
         owned(db, actor, child_id, True)
         device = db.get(Device, body.device_id)
         if not device or device.revoked or device.child_id != child_id:
@@ -680,6 +824,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             approved=False, reason=body.reason))
         audit(db, request, actor, child_id, "decline_time_request", old={"status": "pending"},
               new={"status": "declined", **body.model_dump()})
+        db.commit()
+        await push(device.id, {"sync_child_view": True})
         return {"status": "declined"}
 
     @app.post("/api/children/{child_id}/commands", status_code=201)
@@ -706,15 +852,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             previous = db.scalar(select(Command).where(Command.key == key))
         if previous:
             payload = json.loads(previous.payload)
-            if previous.device_id != device.id or payload["type"] != body.type:
+            if previous.device_id != device.id or payload["type"] != body.type or (body.minutes is not None and payload.get("seconds") != body.minutes * 60):
                 raise HTTPException(409, "Idempotency key conflict")
             return crypto.envelope(payload)
         if body.type == "unlock":
             recent = [{**json.loads(row.payload), "_ack": row.ack} for row in db.scalars(select(Command).where(Command.child_id == child_id, Command.created >= now() - 86400))]
             for override in recent:
-                if override["type"] != "unlock" or datetime.fromisoformat(override["expires_at"]).timestamp() <= now():
+                if override["type"] != "unlock" or override["device_id"] == device.id or datetime.fromisoformat(override["expires_at"]).timestamp() <= now():
                     continue
-                canceled = any(item["_ack"] and item["device_id"] == override["device_id"] and item["type"] in ("lock", "delete_data") and item["sequence"] > override["sequence"] for item in recent)
+                canceled = any(item["_ack"] and item["device_id"] == override["device_id"] and item["type"] in ("lock", "normal", "delete_data") and item["sequence"] > override["sequence"] for item in recent)
                 if not canceled:
                     raise HTTPException(409, "Đã có một máy được mở khóa tạm thời. Hãy khóa máy đó trước khi mở máy khác.")
         extras = {}
@@ -725,16 +871,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 midnight = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
                 extras = {"mode": "until_midnight", "expires_at": stamp(midnight.timestamp())}
             else:
-                seconds = 900
+                seconds = 900 if body.minutes is None else body.minutes * 60
                 if approval_ts is not None:
-                    seconds = request_minutes(db, child.id, device.id, approval_ts)
+                    req_seconds = request_minutes(db, child.id, device.id, approval_ts)
+                    if body.minutes is None:
+                        seconds = req_seconds
                     db.add(TimeDecision(device_id=device.id, request_ts=approval_ts, child_id=child.id,
                                         approved=True, reason=body.reason))
                 extras = {"seconds": seconds, "day": local.date().isoformat()}
+                if approval_ts is not None:
+                    extras.update(request_ts=approval_ts, requested_minutes=req_seconds // 60)
+                if body.reason:
+                    extras["reason"] = body.reason
         row = make_command(db, device, body.type, key, issued=issued, **extras)
         details = json.loads(row.payload)
         if approval:
-            details.update(request_ts=approval_ts, reason=body.reason)
+            details.update(request_ts=approval_ts)
+        if body.reason:
+            details["reason"] = body.reason
         audit(db, request, actor, child_id, f"command_{body.type}", new=details)
         db.commit()
         await push(device.id)
@@ -745,8 +899,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         owned(db, actor, child_id)
         if offset < 0 or not 1 <= limit <= 100:
             raise HTTPException(422, "Invalid pagination")
-        return [{"id": row.id, "device_id": row.device_id, "type": json.loads(row.payload)["type"], "created": row.created,
-                 "ack": row.ack, "payload": json.loads(row.payload)} for row in db.scalars(select(Command).where(Command.child_id == child_id).order_by(Command.created.desc()).offset(offset).limit(limit))]
+        rows = db.scalars(select(Command).where(Command.child_id == child_id)
+                          .order_by(Command.created.desc()).offset(offset).limit(limit))
+        current = now()
+        result = []
+        for row in rows:
+            payload = json.loads(row.payload)
+            kind = payload["type"]
+            expired = not row.ack and command_expired(payload, current)
+            result.append({"id": row.id, "device_id": row.device_id, "type": kind, "created": row.created,
+                           "ack": row.ack, "expired": expired, "payload": payload})
+        return result
 
     @app.post("/api/children/{child_id}/requests", status_code=201)
     def more_time(child_id: str, body: MoreTimeRequest, request: Request, actor=Depends(account), db=Depends(db_session)):
@@ -836,6 +999,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(409, "Shared quota is still reserved by another device")
             device.weekday_sec, device.weekend_sec = body.weekday_sec, body.weekend_sec
             device.allocation_effective_date = ""
+            reserve_holidays(db, child, policy)
             child.version += 1
             audit(db, request, actor, child_id, "allocate_unreserved_budget", old, body.model_dump())
             return {"status": "applied", "version": child.version}
@@ -873,7 +1037,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     recipient.weekday_sec += transfer.weekday_sec
                     recipient.weekend_sec += transfer.weekend_sec
                 transfer.applied = True
-                db.get(Child, device.child_id).version += 1
+                child = db.get(Child, device.child_id)
+                reserve_holidays(db, child, json.loads(child.policy))
+                child.version += 1
         if payload["type"] == "delete_data":
             device.deleted_ack, device.revoked = True, True
             device.fingerprint_hash = digest(f"purged:{device.id}")
@@ -882,6 +1048,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 device.previous_weekday_sec, device.previous_weekend_sec = device.weekday_sec, device.weekend_sec
                 device.weekday_sec, device.weekend_sec = 0, 0
                 device.allocation_effective_date = (datetime.now(ZoneInfo(json.loads(child.policy)["timezone"])).date() + timedelta(days=1)).isoformat()
+                peers = db.scalars(select(Device).where(Device.child_id == child.id)).all()
+                active = [d for d in peers if not d.revoked]
+                if len(active) == 1 and not (active[0].weekday_sec or active[0].weekend_sec):
+                    assign_returned_share(active[0], [d for d in peers if d.id != active[0].id],
+                                          json.loads(child.policy), device.allocation_effective_date)
+                # After confirmed erasure the old installation cannot use future credits.
+                db.execute(delete(HolidayCredit).where(HolidayCredit.device_id == device.id,
+                                                        HolidayCredit.day >= device.allocation_effective_date))
+                reserve_holidays(db, child, json.loads(child.policy))
                 child.version += 1
             # Keep hashed cleanup credentials until expiry so a lost ACK response
             # can be retried. Revoked-device auth permits heartbeat/ACK only.
@@ -894,6 +1069,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         child.deleted, child.name_enc, child.policy = True, crypto.encrypt("Deleted"), "{}"
         db.execute(text("DELETE FROM events WHERE child_id = :id"), {"id": child.id})
         db.execute(delete(TimeDecision).where(TimeDecision.child_id == child.id))
+        db.execute(delete(RequestNote).where(RequestNote.child_id == child.id))
+        db.execute(delete(HolidayCredit).where(HolidayCredit.child_id == child.id))
         db.execute(delete(Audit).where(Audit.child_id == child.id))
         db.execute(delete(Enrollment).where(Enrollment.child_id == child.id))
         devices = db.scalars(select(Device).where(Device.child_id == child.id)).all()
@@ -924,6 +1101,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         device = db.scalar(select(Device).where(Device.id == device_id, Device.child_id == child_id))
         if not device:
             raise HTTPException(404, "Device not found")
+        if device.revoked:
+            return {"revoked": True, "reserved_budget_retained": True}
         device.revoked = True
         # Reserved budget remains held; a revoked offline device may still spend its signed allocation.
         db.execute(delete(Command).where(Command.device_id == device.id, Command.ack == False))
@@ -934,6 +1113,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await sockets[device_id].close(code=1008)
             sockets.pop(device_id, None)
         return {"revoked": True, "reserved_budget_retained": True}
+
+    @app.delete("/api/children/{child_id}/devices/{device_id}/purge")
+    async def purge_revoked_device(child_id: str, device_id: str, request: Request, actor=Depends(parent), db=Depends(db_session)):
+        child = owned(db, actor, child_id, True)
+        device = db.scalar(select(Device).where(Device.id == device_id, Device.child_id == child_id))
+        if not device:
+            raise HTTPException(404, "Device not found")
+        if not device.revoked:
+            raise HTTPException(409, "Hãy thu hồi thiết bị trước khi xóa khỏi danh sách.")
+        if not device.deleted_ack:
+            raise HTTPException(409, "Máy chưa xác nhận xóa dữ liệu. Phần giờ đã cấp vẫn được giữ.")
+        policy = json.loads(child.policy)
+        today = datetime.now(ZoneInfo(policy["timezone"])).date().isoformat()
+        if any(reserved(device, today)):
+            raise HTTPException(409, "Máy đã xác nhận xóa. Bạn có thể bỏ thiết bị khỏi danh sách từ ngày kế tiếp.")
+        old = {"device_id": device.id, "weekday_sec": device.weekday_sec, "weekend_sec": device.weekend_sec}
+        db.execute(delete(DeviceToken).where(DeviceToken.device_id == device.id))
+        db.execute(delete(Command).where(Command.device_id == device.id))
+        db.execute(delete(Batch).where(Batch.device_id == device.id))
+        db.execute(delete(HolidayCredit).where(HolidayCredit.device_id == device.id))
+        db.execute(delete(TimeDecision).where(TimeDecision.device_id == device.id))
+        db.execute(delete(RequestNote).where(RequestNote.device_id == device.id))
+        db.execute(delete(Transfer).where((Transfer.donor_id == device.id) | (Transfer.recipient_id == device.id)))
+        db.execute(text("DELETE FROM events WHERE device_id = :id"), {"id": device.id})
+        db.delete(device)
+        if policy.get("holiday_dates"):
+            reserve_holidays(db, child, policy)
+        child.version += 1
+        audit(db, request, actor, child_id, "purge_revoked_device", old=old, new={"purged": True})
+        db.commit()
+        if device_id in sockets:
+            await sockets[device_id].close(code=1008)
+            sockets.pop(device_id, None)
+        return {"purged": True, "device_id": device_id}
 
     @app.get("/api/children/{child_id}/audit")
     def audits(child_id: str, offset: int = 0, limit: int = 50, actor=Depends(account), db=Depends(db_session)):
@@ -992,9 +1205,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if event.type == "domain_query":
                 domains[event.subject] += 1
         top = lambda data: [{"subject": k, "value": v} for k, v in sorted(data.items(), key=lambda v: (-v[1], v[0]))[:10]]
+        notes = {(note.device_id, note.request_ts): crypto.decrypt(note.message_enc)
+                 for note in db.scalars(select(RequestNote).where(RequestNote.child_id == child_id))}
+
         def request_row(ts, device_id, subject, duration_sec):
             return {"ts": ts, "device_id": device_id, "subject": subject,
-                    "requested_minutes": duration_sec // 60 if duration_sec in (300, 600, 900) else 15}
+                    "requested_minutes": requested_duration(duration_sec) // 60,
+                    "message": notes.get((device_id, ts), "")}
 
         requests = [request_row(e.ts, e.device_id, e.subject, e.duration_sec)
                     for e in events if e.type == "unlock_request"]
@@ -1006,7 +1223,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # queued approval is already being handled, but is not an agent ACK.
             if command["type"] == "add_time" and ":request-" in row.key:
                 responses[row.key.split(":request-", 1)[1]] = {
-                    "status": "acknowledged" if row.ack else "sent", "command_id": row.id}
+                    "status": "acknowledged" if row.ack else "sent", "command_id": row.id,
+                    "granted_minutes": command["seconds"] // 60}
             if command["type"] == "add_time" and start.date().isoformat() <= command.get("day", "") <= local_now.date().isoformat():
                 if row.ack:
                     grants += command["seconds"]
@@ -1047,7 +1265,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(410, 'Child data deleted')
         viewer = SimpleNamespace(role='child-view', child_id=child.id)
         report = reports(child.id, 1, viewer, db, history_device=device.id)
-        history = [{key: item[key] for key in ('ts', 'status', 'requested_minutes', 'reason') if key in item}
+        history = [{key: item[key] for key in ('ts', 'status', 'requested_minutes', 'reason', 'message', 'granted_minutes') if item.get(key)}
                    for item in report['request_history']]
         return {'name': crypto.decrypt(child.name_enc), 'day': report['through_date'],
                 'top_apps': report['top_apps'], 'top_domains': report['top_domains'],

@@ -18,6 +18,8 @@ Success returns HTTP201 `{ok:true}`, without an authenticated session; the brows
 
 `POST /api/children/{child_id}/requests` accepts `minutes` of 5, 10, or 15, defaulting to 15 for existing callers. If `device_id` is omitted, the server uses the most recently seen active pairing. It deduplicates a retry against the same child's original request. Reports expose `requested_minutes`. A request approval derives its signed grant from the stored request. A manual add-time command remains 15 minutes. Legacy requests without a duration are treated as 15 minutes.
 
+The native Windows app accepts 1–1440 whole minutes. Its `unlock_request` event carries the requested duration in seconds. An optional message of up to 200 characters travels in the `request_notes` object on the event batch, keyed by the zero-based event index as a string. Both parts share an idempotency key and are saved together. Reports expose the child's `message` separately from the parent's decision `reason`.
+
 ## D039: recent changes
 
 `GET /api/children/{child_id}/audit/recent` returns up to ten entries, newest first, for the authorized parent or child view. Each entry contains `ts`, `icon`, and a Vietnamese `message`. The server derives descriptions from the stored audit snapshots. Command descriptions say that the parent sent a command, since an audit entry can precede the device acknowledgment.

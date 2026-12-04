@@ -68,6 +68,23 @@ def command(enforcer, kind, sequence=1, **extra):
     return {"id": str(sequence), "sequence": sequence, "type": kind, "device_id": "d1", "issued_at": start.isoformat(), "expires_at": (start + timedelta(seconds=900)).isoformat(), "seconds": 900, **extra}
 
 
+def test_first_child_launch_counts_active_time_from_120_minutes(store, policy):
+    clock = Clock()
+    store.put('trusted_time', clock.wall)
+    policy['allocation'] = {'weekday_sec':7200, 'weekend_sec':9000}
+    enforcer = Enforcer(store, policy, lambda: clock.mono, lambda: clock.wall)
+    clock.advance(3)  # Setup is finishing. The child tray has never appeared.
+    enforcer.visible()
+    start = enforcer.tick(locked=False, idle_seconds=0)
+    assert start['reason'] is None and start['remaining_sec'] == 7200
+    for _ in range(60):
+        result = step(enforcer, clock)
+    assert result['remaining_sec'] == 7140 and result['reason'] is None
+    step(enforcer, clock, locked=True)
+    step(enforcer, clock, idle_seconds=301)
+    assert enforcer.usage()[0] == 60
+
+
 def test_signed_policy_tamper_and_rollback(store, policy):
     private = Ed25519PrivateKey.generate()
     key = base64.b64encode(private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
@@ -232,6 +249,7 @@ def test_daily_unlock_lasts_until_midnight_and_keeps_signed_deadline_on_restart(
     step(enforcer, clock, seconds=901)
     assert enforcer.reason() is None
     restarted = Enforcer(store, policy, lambda: clock.mono, lambda: clock.wall)
+    restarted.visible()
     step(restarted, clock)
     assert restarted.usage() == (0, 1)
     step(restarted, clock, seconds=midnight.timestamp() - restarted.trusted)
@@ -526,3 +544,29 @@ def test_app_explanation_pending_ack_and_timeout(monkeypatch):
     assert runtime.explain('game.exe') is None
     monkeypatch.setattr('agent.runtime.time.monotonic', lambda: runtime.explanation['deadline'] + 1)
     assert runtime.explain('game.exe') is False
+
+
+def test_normal_command_clears_lock_and_unlock_preserving_quota(store, policy):
+    enforcer, clock = engine(store, policy)
+    for _ in range(10):
+        step(enforcer, clock)
+    assert enforcer.usage() == (10, 0)
+    midnight = enforcer.current_day().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    assert enforcer.command(command(enforcer, "unlock", 1, mode="until_midnight", expires_at=midnight.isoformat()))
+    for _ in range(20):
+        step(enforcer, clock)
+    assert enforcer.usage() == (10, 20)
+    assert enforcer.command(command(enforcer, "normal", 2))
+    assert store.get("forced_lock") is False
+    assert store.get("override_until") == 0
+    assert store.get("override_mode") is None
+    assert enforcer.reason() is None
+    for _ in range(5):
+        step(enforcer, clock)
+    assert enforcer.usage() == (15, 20)
+    assert enforcer.command(command(enforcer, "lock", 3))
+    assert enforcer.reason() == "parent_lock"
+    assert enforcer.command(command(enforcer, "normal", 4))
+    assert enforcer.reason() is None
+    assert enforcer.command(command(enforcer, "add_time", 5, seconds=1800, day=enforcer.current_day().date().isoformat()))
+    assert enforcer.budget() == 1980

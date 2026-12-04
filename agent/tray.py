@@ -15,6 +15,42 @@ if __package__ in (None, ""):
 from urllib.request import Request, urlopen
 
 
+def _log(message):
+    try:
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "KidSafe"
+        base.mkdir(parents=True, exist_ok=True)
+        path = base / "tray.log"
+        if path.exists() and path.stat().st_size > 65536:
+            path.write_text("", encoding="utf-8")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+    except OSError:
+        pass
+
+
+class LockWarning:
+    """Keep leasing and checking for a newer command while the warning is visible."""
+    def __init__(self, display):
+        self.display = display
+        self.kind = None
+        self.deadline = 0
+        self.visible = False
+
+    def should_lock(self, reason, budget, locked, now):
+        kind = 'unallocated' if reason == 'quota_exhausted' and budget == 0 else reason
+        if kind != self.kind:
+            if self.visible:
+                self.display(None)
+            self.kind, self.deadline, self.visible = kind, now, False
+            if not locked and kind in ('parent_lock', 'unallocated'):
+                self.display(kind)
+                self.deadline, self.visible = now + 2, True
+        if self.visible and (locked or now >= self.deadline):
+            self.display(None)
+            self.visible = False
+        return bool(reason) and not locked and now >= self.deadline
+
+
 def run(config_path):
     from PIL import Image, ImageDraw
     import pystray
@@ -27,6 +63,7 @@ def run(config_path):
     if os.name != "nt":
         raise RuntimeError("Windows tray required")
     import hashlib
+    import subprocess
     import win32api
     import win32event
     import win32gui
@@ -42,12 +79,28 @@ def run(config_path):
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((12, 8, 52, 56), radius=12, fill="#46634A")
     draw.text((24, 22), "K", fill="white")
+    last_service_start = 0.0
+    def ensure_service_started():
+        nonlocal last_service_start
+        service_name = config.get("service_name")
+        if not service_name:
+            return
+        now = time.monotonic()
+        if now - last_service_start < 5:
+            return
+        last_service_start = now
+        try:
+            subprocess.run(["sc.exe", "start", str(service_name)], timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                           capture_output=True)
+        except OSError as error:
+            _log(f"service start attempt failed: {error}")
     def request(path, body=None):
         data = json.dumps({"pid": os.getpid(), **(body or {})}).encode()
         req = Request(f"http://127.0.0.1:{config.get('ipc_port',17843)}" + path, data=data, headers={"Authorization": "Bearer " + config["ipc_token"], "Content-Type": "application/json"})
         with urlopen(req, timeout=2) as response:
             return json.load(response)
-    child_window = ChildWindow(lambda minutes: request('/request-time', {'minutes': minutes}))
+    child_window = ChildWindow(lambda minutes, message: request('/request-time', {'minutes': minutes, 'message': message}))
     def open_child(icon, item):
         try:
             child_window.show()
@@ -61,36 +114,72 @@ def run(config_path):
             # pystray's Windows adapter ignores Shell_NotifyIcon's BOOL result.
             # Require OS acknowledgment instead of trusting the visible property.
             import ctypes
-            data = tray_win32.NOTIFYICONDATAW(cbSize=ctypes.sizeof(tray_win32.NOTIFYICONDATAW), hWnd=self._hwnd, hID=id(self), uFlags=flags, **kwargs)
+            # pystray prepares the icon with NIM_MODIFY before its first NIM_ADD.
+            # Windows can only update a registered icon. _show supplies the handle.
+            if code == tray_win32.NIM_MODIFY and flags == tray_win32.NIF_ICON and not self.visible:
+                return
+            data = tray_win32.NOTIFYICONDATAW(cbSize=ctypes.sizeof(tray_win32.NOTIFYICONDATAW), hWnd=self._hwnd, uID=0, uFlags=flags, **kwargs)
             if not tray_win32.Shell_NotifyIcon(code, data):
+                if flags == tray_win32.NIF_INFO:
+                    return
                 raise OSError('Windows could not display or update the KidSafe tray icon')
     icon = VisibleIcon("KidSafe", image, "KidSafe đang hoạt động", pystray.Menu(pystray.MenuItem("Hôm nay của em", open_child, default=True), pystray.MenuItem("Xin thêm giờ", open_child), pystray.MenuItem("Thoát (agent cũng dừng)", quit_icon)))
     def setup(tray):
+        warning = LockWarning(child_window.lock_warning)
         previous_reason = None
         explanation = None
         explanation_ack = None
         decision_ack = None
         previous_notice_windows = set()
         failures = 0
+        tip_failures = 0
         opened = False
         try:
-            tray.visible = True
+            deadline = time.monotonic() + 45
+            while not tray.visible:
+                try:
+                    tray.visible = True
+                except OSError:
+                    if time.monotonic() >= deadline or stop.wait(.25):
+                        _log("tray icon failed to register within 45s")
+                        return
+            _log("tray icon visible")
+            if not opened:
+                open_child(tray, None)
+                opened = True
             while not stop.is_set() and tray.visible:
                 import ctypes
                 import win32gui
                 import win32process
                 # Explorer/icon loss must stop leasing even if Python's flag is stale.
-                tray._message(tray_win32.NIM_MODIFY, tray_win32.NIF_TIP, szTip=tray.title)
+                try:
+                    tray._message(tray_win32.NIM_MODIFY, tray_win32.NIF_TIP, szTip=tray.title)
+                    tip_failures = 0
+                except OSError as error:
+                    tip_failures += 1
+                    try:
+                        tray._show()
+                        tip_failures = 0
+                    except OSError:
+                        if tip_failures >= 2:
+                            _log(f"tray icon lost: {error}")
+                            raise
+                        stop.wait(.5)
+                        continue
                 foreground_window = win32gui.GetForegroundWindow()
                 foreground_pid = win32process.GetWindowThreadProcessId(foreground_window)[1] if foreground_window else 0
                 locked = session_locked()
                 try:
                     response = request("/lease", {"icon_visible": bool(tray.visible), "idle_seconds": idle_seconds(), "locked": locked, "foreground_pid": foreground_pid, "explanation_ack": explanation_ack, "decision_notice_ack": decision_ack})
                     failures = 0
-                except OSError:
+                except OSError as error:
                     child_window.update({})
                     failures += 1
+                    if failures == 1 or failures % 10 == 0:
+                        _log(f"lease error ({failures}): {error}")
+                    ensure_service_started()
                     if failures >= 60:
+                        _log("giving up after 60 lease failures")
                         break
                     stop.wait(1)
                     continue
@@ -100,7 +189,7 @@ def run(config_path):
                 decision = child_view.get('decision_notice')
                 if decision and decision['ts'] != decision_ack:
                     outcome = 'đã đồng ý' if decision['status'] != 'declined' else 'chưa đồng ý'
-                    message = f"Ba mẹ {outcome} cho em thêm {decision['requested_minutes']} phút."
+                    message = f"Ba mẹ {outcome} cho em thêm {decision.get('granted_minutes', decision['requested_minutes'])} phút."
                     tray.notify((message + ' ' + decision.get('reason', '')).strip(), 'KidSafe')
                     decision_ack = decision['ts']
                 elif not decision:
@@ -109,9 +198,16 @@ def run(config_path):
                     open_child(tray, None)
                     opened = True
                 if reason != previous_reason and reason:
-                    tray.notify("Em hãy lưu bài nhé. Đã đến giờ nghỉ hoặc ngoài lịch sử dụng.", "KidSafe")
-                for warning in response.get("warnings", []):
-                    tray.notify(f"Em còn {warning // 60} phút. Hãy nhớ lưu bài, hoặc xin thêm giờ nhé.", "KidSafe")
+                    if reason == 'parent_lock':
+                        tray.notify("Ba mẹ sắp khóa máy. Em lưu bài ngay nhé.", "KidSafe")
+                    elif reason == 'quota_exhausted' and child_view.get('budget_sec') == 0:
+                        tray.notify("Máy này chưa được chia giờ hôm nay. Em nhờ ba mẹ kiểm tra phần giờ của máy nhé.", "KidSafe")
+                    else:
+                        tray.notify("Em hãy lưu bài nhé. Đã đến giờ nghỉ hoặc ngoài lịch sử dụng.", "KidSafe")
+                for threshold in response.get("warnings", []):
+                    tray.notify(f"Em còn {threshold // 60} phút. Hãy nhớ lưu bài, hoặc xin thêm giờ nhé.", "KidSafe")
+                for text in response.get("notices", []):
+                    tray.notify(text, "KidSafe")
                 notice = response.get("explanation")
                 if notice:
                     title = "KidSafe – " + notice["subject"]
@@ -124,10 +220,10 @@ def run(config_path):
                         threading.Thread(target=lambda text=notice["text"], caption=title: ctypes.windll.user32.MessageBoxW(None, text, caption, 0x40 | 0x1000), daemon=True).start()
                     elif set(windows) - previous_notice_windows:
                         explanation_ack = explanation
-                if reason and not response.get("stop") and not locked:
-                    lock_workstation()
                 if response.get("stop"):
                     break
+                if warning.should_lock(reason, child_view.get('budget_sec'), locked, time.monotonic()):
+                    lock_workstation()
                 previous_reason = reason
                 stop.wait(1)
         except (OSError, ValueError):
@@ -143,4 +239,8 @@ def run(config_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    run(parser.parse_args().config)
+    try:
+        run(parser.parse_args().config)
+    except Exception as error:
+        _log(f"tray startup failed ({type(error).__name__}): {error}")
+        raise

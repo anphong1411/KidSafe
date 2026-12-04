@@ -1,5 +1,11 @@
 # Nhật ký triển khai thực tế
 
+## 2026-12-04 · Hạn mức và app Windows 1.3.0
+
+Đối chiếu bản Word trong Downloads của người dùng, SHA-256 khớp REQUIREMENTS.md. R-F1-01/04/06, R-F3-01/02/03/04, D015/D020/D050. Lịch nghỉ, cấp phần giờ và ghi nhận trả giờ ở server/app.py, server/schemas.py và agent/enforcer.py. Ghi chú xin giờ dùng bảng riêng, gắn cùng lô khi offline ở agent/storage.py và agent/sync.py. Cửa sổ, cảnh báo và duyệt trên web ở agent/child_window.py, agent/runtime.py, agent/tray.py và dashboard/static/app.js.
+
+168 ca pytest đạt. Đã thử cửa sổ Win32 ở kích thước nhỏ, các tab, gửi lời nhắn bằng dữ liệu mẫu và trạng thái mất kết nối. Chrome trên máy chủ thử biệt lập đã lưu ngày lễ, hiển thị lời nhắn tiếng Việt và duyệt đúng 23 phút. Build Inno Setup 1.3.0 và xác minh SHA-256 tệp tải qua HTTPS cổng 8446. Máy chủ thử dùng API mới. Server có sẵn trên cổng 8446 cần khởi động lại để nạp API. Chưa thử thông báo và khóa thật trên tài khoản Windows thường sau khi cài bản mới.
+
 **Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.
 
 ## 2026-12-03 · Xử lý và xem lại lời xin thêm giờ
