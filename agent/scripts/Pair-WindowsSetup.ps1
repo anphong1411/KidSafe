@@ -1,12 +1,13 @@
-﻿# Launched from the installed, administrator-owned Program Files directory.
+# Launched from the installed, administrator-owned Program Files directory.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 
 $form = [Windows.Forms.Form]::new()
-$form.Text = 'Kết nối KidSafe'
+$form.Text = 'KidSafe · Kết nối thiết bị'
 $form.Font = [Drawing.Font]::new('Segoe UI', 10)
-$form.ClientSize = [Drawing.Size]::new(538, 390)
+$form.BackColor = [Drawing.Color]::FromArgb(245, 248, 246)
+$form.ClientSize = [Drawing.Size]::new(538, 444)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -56,12 +57,28 @@ function Get-DesktopDownloads {
     return (Join-Path $env:USERPROFILE 'Downloads')
 }
 
-Add-Label 'Chỉ cài trên máy của con. Chuẩn bị tệp kết nối và mã 10 phút từ trang Thiết bị & ghép đôi của phụ huynh.' 18 48
-Add-Label 'Tệp kết nối KidSafe (có thể dán đường dẫn)' 76
-$profileBox = Add-Input ([Windows.Forms.TextBox]::new()) 101 365
+$banner = [Windows.Forms.Panel]::new()
+$banner.SetBounds(0, 0, 538, 58)
+$banner.BackColor = [Drawing.Color]::FromArgb(36, 107, 89)
+$brandTitle = [Windows.Forms.Label]::new()
+$brandTitle.Text = 'KidSafe'
+$brandTitle.Font = [Drawing.Font]::new('Segoe UI', 14, [Drawing.FontStyle]::Bold)
+$brandTitle.ForeColor = [Drawing.Color]::White
+$brandTitle.SetBounds(24, 6, 490, 26)
+$brandSub = [Windows.Forms.Label]::new()
+$brandSub.Text = 'Kết nối thiết bị Windows với không gian quản lý của gia đình'
+$brandSub.Font = [Drawing.Font]::new('Segoe UI', 9)
+$brandSub.ForeColor = [Drawing.Color]::FromArgb(224, 240, 232)
+$brandSub.SetBounds(24, 32, 490, 20)
+$banner.Controls.AddRange(@($brandTitle, $brandSub))
+$form.Controls.Add($banner)
+
+Add-Label 'Chỉ cài trên máy của con. Chuẩn bị tệp kết nối và mã 8 ký tự (hạn 10 phút) từ dashboard KidSafe.' 70 40
+Add-Label 'Tệp kết nối KidSafe (có thể dán đường dẫn)' 116
+$profileBox = Add-Input ([Windows.Forms.TextBox]::new()) 141 365
 $browse = [Windows.Forms.Button]::new()
 $browse.Text = 'Chọn tệp…'
-$browse.SetBounds(400, 100, 114, 30)
+$browse.SetBounds(400, 140, 114, 30)
 $form.Controls.Add($browse)
 $browse.Add_Click({
     $picker = [Windows.Forms.OpenFileDialog]::new()
@@ -73,13 +90,25 @@ $browse.Add_Click({
     } finally { $picker.Dispose() }
 })
 
-Add-Label 'Mã ghép đôi (8 ký tự)' 143
-$code = Add-Input ([Windows.Forms.TextBox]::new()) 168
-$code.MaxLength = 9
+Add-Label 'Mã ghép đôi (8 ký tự viết liền)' 183
+$code = Add-Input ([Windows.Forms.TextBox]::new()) 208 365
+$code.MaxLength = 12
 $code.CharacterCasing = 'Upper'
+$pasteCode = [Windows.Forms.Button]::new()
+$pasteCode.Text = 'Dán mã'
+$pasteCode.SetBounds(400, 207, 114, 30)
+$form.Controls.Add($pasteCode)
+$pasteCode.Add_Click({
+    $clip = [Windows.Forms.Clipboard]::GetText()
+    if ($clip) {
+        $cleaned = ($clip -replace '[\s-]+', '').ToUpperInvariant()
+        if ($cleaned.Length -gt 8) { $cleaned = $cleaned.Substring(0, 8) }
+        $code.Text = $cleaned
+    }
+})
 
-Add-Label 'Tài khoản Windows thường của con' 209
-$users = Add-Input ([Windows.Forms.ComboBox]::new()) 234
+Add-Label 'Tài khoản Windows thường của con' 249
+$users = Add-Input ([Windows.Forms.ComboBox]::new()) 274
 $users.DropDownStyle = 'DropDownList'
 function Get-AdminSids {
     try {
@@ -105,8 +134,8 @@ function Update-ChildUsers {
 Update-ChildUsers
 $users.Add_DropDown({ Update-ChildUsers })
 
-Add-Label 'Kết nối mạng để áp dụng lọc web' 270
-$adapters = Add-Input ([Windows.Forms.ComboBox]::new()) 295
+Add-Label 'Kết nối mạng để áp dụng lọc web' 310
+$adapters = Add-Input ([Windows.Forms.ComboBox]::new()) 335
 $adapters.DropDownStyle = 'DropDownList'
 $adapters.DisplayMember = 'Label'
 function Update-Adapters {
@@ -126,12 +155,12 @@ Update-Adapters
 $adapters.Add_DropDown({ Update-Adapters })
 
 $statusLabel = [Windows.Forms.Label]::new()
-$statusLabel.SetBounds(24, 348, 320, 24)
+$statusLabel.SetBounds(24, 392, 320, 24)
 $form.Controls.Add($statusLabel)
 
 $submit = [Windows.Forms.Button]::new()
 $submit.Text = 'Cài và ghép đôi'
-$submit.SetBounds(354, 343, 160, 34)
+$submit.SetBounds(354, 387, 160, 34)
 $form.Controls.Add($submit)
 $form.AcceptButton = $submit
 $script:installing = $false
@@ -145,8 +174,9 @@ $form.Add_FormClosing({
 $submit.Add_Click({
     if ($script:installing) { return }
     try {
+        $cleanCode = ($code.Text -replace '[\s-]+', '').ToUpperInvariant()
         if ($users.Items.Count -eq 0) { throw 'Hãy tạo tài khoản Windows loại Standard user cho con trước khi cài.' }
-        if (-not $profileBox.Text -or $code.Text -notmatch '^[A-Z2-9]{4}-?[A-Z2-9]{4}$' -or
+        if (-not $profileBox.Text -or $cleanCode -notmatch '^[A-Z2-9]{8}$' -or
             $users.SelectedIndex -lt 0 -or $adapters.SelectedIndex -lt 0) {
             throw 'Chọn tệp kết nối, tài khoản con và mạng. Nhập đủ 8 ký tự của mã ghép đôi.'
         }
@@ -179,7 +209,7 @@ $submit.Add_Click({
             & $scriptPath -ChildLab -BundledRuntime -InstallDirectory $rootDir `
                 -Python (Join-Path $rootDir 'runtime\python.exe') -ServerUrl $serverUrl -CaPem $caPem `
                 -CertificatePin $pin -SigningPublicKey $signingKey `
-                -EnrollmentCode $enrollCode -ChildUser $childUser -InterfaceIndices $ifIndex
+                -EnrollmentCode $enrollCode -ChildUser $childUser -InterfaceIndices $ifIndex -DisableBrowserDoh
         })
         foreach ($arg in @(
             (Join-Path $PSScriptRoot 'Install-ChildLab.ps1'),
@@ -188,7 +218,7 @@ $submit.Add_Click({
             $connection.ca_pem,
             $connection.certificate_pin,
             $connection.signing_public_key,
-            $code.Text,
+            $cleanCode,
             "$env:COMPUTERNAME\$($users.SelectedItem)",
             [int]$adapters.SelectedItem.ifIndex
         )) {

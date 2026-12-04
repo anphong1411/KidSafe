@@ -26,26 +26,27 @@ class AppGroups:
     def mode(self, key):
         return self.groups.get(key, {}).get('mode', 'entertainment' if key == 'games' else 'daily')
 
-    def block_notice(self, name, digest, now, counter):
+    def block_notice(self, name, digest, now, counter, *, entertainment_quota=None):
         matches = self.matches(name, digest)
         if 'blocked' in matches:
             matches = ('blocked',)
         day = now.date().isoformat()
         minute = now.hour * 60 + now.minute
+        ent_quota = self.quota if entertainment_quota is None else entertainment_quota
         for key in matches:
             group = self.groups.get(key, {})
             label = GROUP_NAMES[key]
             window = group.get('window')
             if key == 'blocked' or not group.get('enabled', True):
-                reason = f'Nhóm {label} đang được phụ huynh khóa.'
+                reason = f'Ứng dụng này thuộc nhóm «{label}» hiện đang được ba mẹ khóa.'
             elif window and (now.weekday() not in window['days'] or not window['start_minute'] <= minute < window['end_minute']):
-                reason = f'Nhóm {label} hiện ngoài khung giờ được phép.'
-            elif self.mode(key) == 'entertainment' and counter.exhausted(day, self.quota):
-                reason = f'Em đã dùng hết giờ giải trí hôm nay. Nhóm {label} tạm khóa.'
+                reason = f'Ứng dụng này thuộc nhóm «{label}», hiện đang ngoài khung giờ cho phép.'
+            elif self.mode(key) == 'entertainment' and counter.exhausted(day, ent_quota):
+                reason = f'Em đã dùng hết giờ giải trí hôm nay nên nhóm «{label}» tạm khóa.'
             elif self.mode(key) == 'custom' and counter.exhausted(day, group['quota_sec'], key):
-                reason = f'Em đã dùng hết thời gian của nhóm {label} hôm nay.'
+                reason = f'Em đã dùng hết thời gian cho phép của nhóm «{label}» hôm nay.'
             else:
                 continue
             message = group.get('message', '').strip()
-            return label, f'{reason}\n{message}' if message else reason
+            return label, f'{reason}\n\nLời nhắn của ba mẹ: {message}' if message else reason
         return None

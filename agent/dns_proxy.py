@@ -56,6 +56,20 @@ class Resolver:
         self.dynamic_block = dynamic_block
         self.lock = threading.Lock()
 
+    def update(self, blocked_domains=(), upstream=None, *, safesearch=None, block_doh=None):
+        new_blocked = frozenset(normalize_domain(d) for d in blocked_domains)
+        if upstream is not None and upstream[0] in ("127.0.0.1", "::1") and upstream[1] == 53:
+            raise ValueError("Upstream cannot loop back to local port 53")
+        with self.lock:
+            self.blocked = new_blocked
+            if upstream is not None:
+                self.upstream = upstream
+            if safesearch is not None:
+                self.safesearch = safesearch
+            if block_doh is not None:
+                self.block_doh = block_doh
+            self.cache.clear()
+
     @staticmethod
     def _read_exact(sock, amount):
         output = b""
@@ -101,8 +115,13 @@ class Resolver:
         name = normalize_domain(query.q.qname, allow_underscore=True)
         reply = query.reply()
         reply.header.ra = 1
-        blocked = (any(matches(name, rule) for rule in self.blocked)
-                   or self.block_doh and any(matches(name, rule) for rule in DOH_ENDPOINTS)
+        with self.lock:
+            blocked_rules = self.blocked
+            block_doh = self.block_doh
+            safesearch = self.safesearch
+            upstream = self.upstream
+        blocked = (any(matches(name, rule) for rule in blocked_rules)
+                   or block_doh and any(matches(name, rule) for rule in DOH_ENDPOINTS)
                    or bool(self.dynamic_block and self.dynamic_block(name)))
         subject = event_domain(name)
         def record(blocked):
@@ -110,7 +129,7 @@ class Resolver:
                 self.on_query(subject, blocked)
 
         def filtered_answer(response):
-            return self.upstream == ('1.1.1.3', 53) and any(
+            return upstream == ('1.1.1.3', 53) and any(
                 rr.rtype in (QTYPE.A, QTYPE.AAAA) and str(rr.rdata) in ('0.0.0.0', '::')
                 for rr in response.rr)
 
@@ -118,7 +137,7 @@ class Resolver:
             record(True)
             reply.header.rcode = RCODE.NXDOMAIN
             return reply.pack()
-        if self.safesearch and name in SAFESEARCH and query.q.qtype in (64, 65):
+        if safesearch and name in SAFESEARCH and query.q.qtype in (64, 65):
             record(False)
             # Endpoint hints must not bypass the restricted CNAME on A/AAAA.
             return reply.pack()
@@ -136,7 +155,7 @@ class Resolver:
                 return result.pack()
             self.cache.pop(key, None)
         try:
-            target = SAFESEARCH.get(name) if self.safesearch else None
+            target = SAFESEARCH.get(name) if safesearch else None
             if target and query.q.qtype in (QTYPE.A, QTYPE.AAAA, QTYPE.CNAME):
                 answer = DNSRecord.parse(self.upstream_query(DNSRecord.question(target, QTYPE[query.q.qtype]).pack(), tcp))
                 reply.header.rcode = answer.header.rcode

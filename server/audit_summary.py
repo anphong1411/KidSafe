@@ -28,6 +28,11 @@ MESSAGES = {
     "allocation_changed": ("clock", "Phần giờ có thể dùng khi máy mất mạng đã thay đổi."),
     "upgrade_app_groups": ("settings", "KidSafe đã bổ sung cấu hình nhóm ứng dụng."),
     "upgrade_entertainment_policy": ("clock", "KidSafe đã cập nhật cấu hình hạn mức giải trí."),
+    "rename_child": ("settings", "Bố mẹ đã cập nhật tên hồ sơ của con."),
+    "apply_web_preset_6_11": ("settings", "Bố mẹ đã áp dụng bộ lọc website mặc định cho trẻ 6–11 tuổi."),
+    "delete_task": ("settings", "Bố mẹ đã gỡ một nhiệm vụ khỏi danh sách."),
+    "parent_pause_start": ("unlock", "Bố mẹ đã bật chế độ tạm nghỉ 2 giờ."),
+    "parent_pause_end": ("lock", "Bố mẹ đã kết thúc chế độ tạm nghỉ."),
 }
 
 
@@ -128,8 +133,20 @@ def summarize_audit(action, old, new):
     if action == "command_add_time":
         seconds = (new or {}).get("seconds", 900)
         reason = (new or {}).get("reason", "").strip()
-        base = f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} sử dụng."
+        target_label = "chơi giải trí" if (new or {}).get("target") == "entertainment" else "sử dụng"
+        base = f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} {target_label}."
         return "unlock", f"{base} Lý do: {reason}" if reason else base
+    if action == "create_task":
+        title = (new or {}).get("title", "").strip()
+        reward = (new or {}).get("reward_minutes", 0)
+        return "clock", f"Bố mẹ đã giao nhiệm vụ «{title}» (thưởng +{reward} phút)."
+    if action == "complete_task":
+        title = (new or {}).get("title", "").strip()
+        reward = (new or {}).get("reward_minutes", 0)
+        return "unlock", f"Hoàn thành nhiệm vụ «{title}», thưởng +{reward} phút."
+    if action == "toggle_eye_break":
+        enabled = bool((new or {}).get("enabled"))
+        return "clock", ("Bố mẹ đã bật nhắc nghỉ mắt 20-20-20." if enabled else "Bố mẹ đã tắt nhắc nghỉ mắt 20-20-20.")
     if action in MESSAGES:
         return MESSAGES[action]
     if action not in ("update_policy", "update_web_rules"):

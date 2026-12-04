@@ -19,7 +19,7 @@ from agent.policy import verify_envelope
 from agent.storage import Store
 from agent.sync import DeviceSync
 from agent.transport import PinnedHTTPS, HTTPFailure
-from agent.windows import unprotect_secret, verify_tray_peer
+from agent.windows import flush_dns_cache, protect_secret, session_locked_for_pid, unprotect_secret, verify_tray_peer
 from agent.apps import AppMonitor, AppRules
 from agent.app_groups import AppGroups
 from agent.entertainment import BROWSER_EXECUTABLES, EntertainmentCounter, classify_web_domain
@@ -50,12 +50,12 @@ class Runtime:
                         'quota_used_sec': 0, 'exception_used_sec': 0,
                         'policy_version': response['policy']['payload']['version'],
                         'usage_date': datetime.now(timezone.utc).date().isoformat()}
-            trusted = self.sync.call('POST', '/api/device/heartbeat', snapshot)['server_time']
+            trusted = self.sync.heartbeat(snapshot)['server_time']
             self.store.put('trusted_time', datetime.fromisoformat(trusted).timestamp())
         if self.store.get('trusted_time') is None:
             # Recover a crash after enrollment persisted credentials but before time sync.
             envelope = self.store.get('policy_envelope')
-            response = self.sync.call('POST', '/api/device/heartbeat', {
+            response = self.sync.heartbeat({
                 'device_id': credentials['device_id'], 'status': 'tray_unavailable',
                 'quota_used_sec': 0, 'policy_version': envelope['payload']['version'],
                 'usage_date': datetime.now(timezone.utc).date().isoformat()})
@@ -77,9 +77,13 @@ class Runtime:
         self.last_web_entertainment = None
         self.entertainment_notice_day = None
         self.observation = {'locked': True, 'idle_seconds': 301}
+        self._session_locked = False
+        self._power_suspended = False
+        self._shutting_down = False
         self.ipc = None
         self.dns = None
         self.dns_v6 = None
+        self.resolver = None
         self.explanation = None
         self.explanation_ack = None
         self.tray_pid = None
@@ -90,6 +94,13 @@ class Runtime:
             self.event, self.explain, on_usage=self.record_group_usage,
             group_block=self.group_block, explain_group=self.explain_group,
         )
+        with self.guard:
+            self.apply_incoming()
+
+    def _entertainment_quota_today(self, day):
+        app_groups = getattr(self, 'app_groups', None)
+        base = app_groups.quota if app_groups is not None else self.policy.get('entertainment_quota_sec', 0)
+        return int(base) + int(self.store.get('entertainment_extra:' + day, 0))
 
     def record_group_usage(self, name, digest, elapsed):
         if digest is None:
@@ -107,12 +118,13 @@ class Runtime:
                 web_ent = getattr(self, 'last_web_entertainment', None)
                 if web_ent and (time.monotonic() - web_ent[0]) <= 300:
                     day = self.engine.current_day().date().isoformat()
-                    was_exhausted = self.entertainment.exhausted(day, self.app_groups.quota)
+                    ent_quota = self._entertainment_quota_today(day)
+                    was_exhausted = self.entertainment.exhausted(day, ent_quota)
                     self.entertainment.record_interval(
                         elapsed, self.engine.trusted, self.policy['timezone'], group=web_ent[1],
                         entertainment=True,
                     )
-                    if not was_exhausted and self.entertainment.exhausted(day, self.app_groups.quota):
+                    if not was_exhausted and self.entertainment.exhausted(day, ent_quota):
                         if getattr(self, 'entertainment_notice_day', None) != day:
                             self.entertainment_notice_day = day
                             if hasattr(self, 'command_notices'):
@@ -123,13 +135,15 @@ class Runtime:
     def is_entertainment_blocked(self, hostname):
         with self.guard:
             day = self.engine.current_day().date().isoformat()
-            if not self.entertainment.exhausted(day, self.app_groups.quota):
+            if not self.entertainment.exhausted(day, self._entertainment_quota_today(day)):
                 return False
             return classify_web_domain(hostname) in ('video', 'games')
 
     def group_block(self, name, digest):
         with self.guard:
-            return self.app_groups.block_notice(name, digest, self.engine.current_day(), self.entertainment)
+            day = self.engine.current_day().date().isoformat()
+            return self.app_groups.block_notice(name, digest, self.engine.current_day(), self.entertainment,
+                                                entertainment_quota=self._entertainment_quota_today(day))
 
     def event(self, kind, subject='', duration=0):
         # Windows filenames can contain URL punctuation; retain a safe app label,
@@ -202,30 +216,46 @@ class Runtime:
         if requested and server_request and server_request.get('ts') == requested['ts']:
             requested = {**requested, 'status': server_request['status'], 'reason': server_request.get('reason', '')}
         budget = self.engine.budget(day)
+        ent_extra = int(self.store.get('entertainment_extra:' + day, 0))
+        ent_quota = int(self.policy.get('entertainment_quota_sec', 0)) + ent_extra
         return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, math.ceil(budget - normal)),
-                'budget_sec': int(budget), 'entertainment_quota_sec': self.policy.get('entertainment_quota_sec', 0),
-                'entertainment_remaining_sec': max(0, int(self.policy.get('entertainment_quota_sec', 0) - entertainment_used)),
+                'budget_sec': int(budget), 'entertainment_quota_sec': ent_quota,
+                'entertainment_remaining_sec': max(0, int(ent_quota - entertainment_used)),
                 'reason': self.engine.reason(), 'request': requested, 'request_history': history, 'decision_notice': notice,
                 'override_active': self.store.get('override_until', 0) > self.engine.trusted and self.engine.reason() is None,
                 'offline': self.engine.trusted - self.store.get('child_view_synced', 0) > 75}
 
-    def request_time(self, minutes, message=''):
+    def request_time(self, minutes, message='', kind='more_time'):
         if type(minutes) is not int or not 1 <= minutes <= 1440:
             raise ValueError('Choose between 1 and 1440 minutes')
+        if kind not in ('more_time', 'entertainment_time'):
+            raise ValueError('Invalid request type')
         if not isinstance(message, str) or len(message) > 200 or any(ord(ch) < 32 for ch in message):
             raise ValueError('Invalid request message')
         with self.guard:
-            current = self.child_view().get('request')
-            if current and current['status'] not in ('acknowledged', 'declined') and self.engine.trusted - current['created'] < 600:
-                return {'queued': False, 'pending': True}
+            day = self.engine.current_day().date().isoformat()
+            cached = self.store.get('child_view', {})
+            history = cached.get('request_history', [])
+            last_req = cached.get('last_request')
+            saved_map = dict(self.store.get('time_requests') or {})
+            current = saved_map.get(kind)
+            if current is None and (legacy := self.store.get('time_request')) and legacy.get('kind', 'more_time') == kind:
+                current = legacy
+            if current and current.get('day') == day:
+                matched = next((item for item in history if item['ts'] == current['ts']),
+                               last_req if last_req and last_req.get('ts') == current['ts'] else None)
+                status = matched['status'] if matched else current['status']
+                if status not in ('acknowledged', 'declined') and self.engine.trusted - current['created'] < 600:
+                    return {'queued': False, 'pending': True}
             ts = datetime.fromtimestamp(self.engine.trusted, timezone.utc).isoformat()
-            metadata = {'ts': ts, 'day': self.engine.current_day().date().isoformat(),
+            metadata = {'ts': ts, 'day': day, 'kind': kind,
                         'created': self.engine.trusted, 'minutes': minutes, 'status': 'queued'}
             event = {'ts': ts, 'device_id': self.sync.credentials['device_id'],
                      'child_id': self.sync.credentials['child_id'], 'type': 'unlock_request',
-                     'subject': 'more_time', 'duration_sec': minutes * 60,
+                     'subject': kind, 'duration_sec': minutes * 60,
                      'policy_id': str(self.policy.get('policy_id', self.policy['version']))}
-            queued = self.store.queue(event, state_updates={'time_request': metadata}, request_note=message.strip())
+            saved_map[kind] = metadata
+            queued = self.store.queue(event, state_updates={'time_request': metadata, 'time_requests': saved_map}, request_note=message.strip())
             if queued:
                 self.network_wake.set()
             return {'queued': bool(queued), 'offline': self.child_view()['offline']}
@@ -239,7 +269,7 @@ class Runtime:
             return self._explain(subject, message)
 
     def _explain(self, subject, message=None):
-        text = message or f'Ứng dụng {subject} đang nằm trong danh sách chưa được phép. Em có thể hỏi phụ huynh để thay đổi quy định nhé.'
+        text = message or f'Ứng dụng "{subject}" đang bị chặn theo quy định của gia đình.\n\nNếu cần dùng cho việc học, em hãy nhờ ba mẹ cho phép trong KidSafe nhé.'
         same_notice = self.explanation and self.explanation['subject'] == subject and self.explanation['text'] == text
         if self.explanation and not same_notice and time.monotonic() > self.explanation['deadline']:
             # The previous process may have closed or become allowed before ACK.
@@ -288,12 +318,14 @@ class Runtime:
                             block_doh=self.config.get('block_doh', False),
                             dynamic_block=self.is_entertainment_blocked,
                             on_query=on_dns_query)
+        self.resolver = resolver
         self.dns = DNSProxy(resolver).start()
         try:
             self.dns_v6 = DNSProxy(resolver, host='::1').start()
         except OSError as error:
             self._log(f'IPv6 DNS loopback unavailable ({error}); continuing with IPv4')
             self.dns_v6 = None
+        flush_dns_cache()
 
     def dns_configuration(self, action):
         if not self.config.get('manage_dns', False):
@@ -302,12 +334,62 @@ class Runtime:
         subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Action', action,
                         '-Snapshot', self.config['dns_snapshot'], '-InterfaceIndices', ','.join(map(str, self.config['dns_interfaces']))], check=True, timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), capture_output=True)
 
+    def _is_locked_now(self):
+        return (
+            self.observation['locked']
+            or getattr(self, '_session_locked', False)
+            or getattr(self, '_power_suspended', False)
+            or getattr(self, '_shutting_down', False)
+            or session_locked_for_pid(getattr(self, 'tray_pid', None))
+        )
+
+    def set_session_locked(self, locked: bool):
+        guard = getattr(self, 'guard', None)
+        if guard is None:
+            return
+        with guard:
+            self._session_locked = bool(locked)
+            if locked:
+                self.observation = {**self.observation, 'locked': True}
+            elif getattr(self, 'engine', None) is not None:
+                now_mono = self.engine.monotonic()
+                delta = max(0.0, now_mono - self.engine.previous_mono)
+                if delta > 0:
+                    self.engine.trusted += delta
+                    self.engine.previous_mono = now_mono
+                    self.engine.store.put('trusted_time', self.engine.trusted)
+
+    def set_power_suspended(self, suspended: bool):
+        guard = getattr(self, 'guard', None)
+        if guard is None:
+            return
+        with guard:
+            self._power_suspended = bool(suspended)
+            if suspended:
+                self.observation = {**self.observation, 'locked': True}
+            elif getattr(self, 'engine', None) is not None:
+                now_mono = self.engine.monotonic()
+                delta = max(0.0, now_mono - self.engine.previous_mono)
+                self.engine.trusted += delta
+                self.engine.previous_mono = now_mono
+                if self.engine.last_visible is not None:
+                    self.engine.last_visible = now_mono
+                self.engine.store.put('trusted_time', self.engine.trusted)
+
+    def pause_for_shutdown(self):
+        guard = getattr(self, 'guard', None)
+        if guard is None:
+            return
+        with guard:
+            self._shutting_down = True
+            self.observation = {**self.observation, 'locked': True}
+
     def heartbeat(self):
         with self.guard:
             normal, exception = self.engine.usage()
             day = self.engine.current_day().date().isoformat()
             return {'device_id': self.sync.credentials['device_id'],
-                    'status': 'locked' if self.observation['locked'] or self.engine.reason() else ('idle' if self.observation['idle_seconds'] > 300 else 'active'),
+                    'status': 'locked' if self._is_locked_now() or self.engine.reason() else ('idle' if self.observation['idle_seconds'] > 300 else 'active'),
                     'quota_used_sec': int(normal), 'exception_used_sec': int(exception),
                     'entertainment_used_sec': int(self.entertainment.used(day)),
                     'group_used_sec': {key: int(seconds) for key, seconds in self.entertainment.group_used(day).items()},
@@ -383,8 +465,8 @@ class Runtime:
             while not self.stop.wait(.5):
                 with self.guard:
                     foreground_pid = getattr(self, 'foreground_pid', 0)
-                    locked = self.observation['locked']
-                    active = not self.observation['locked'] and self.observation['idle_seconds'] <= 300 and not self.engine.reason()
+                    locked = self._is_locked_now()
+                    active = not locked and self.observation['idle_seconds'] <= 300 and not self.engine.reason()
                     tray_pid = self.tray_pid
                 # First-time hashes can be expensive; never stall tray leases or
                 # the monotonic quota loop while reading executable files.
@@ -415,7 +497,16 @@ class Runtime:
                 self.policy = self.engine.policy = payload
                 self.monitor.rules = AppRules(self.policy['app_mode'], self.policy['apps'])
                 self.app_groups = AppGroups(payload)
-                if self.dns:
+                if getattr(self, 'resolver', None):
+                    upstream = ('1.1.1.3', 53) if 'age_inappropriate' in self.policy.get('blocked_categories', []) else tuple(self.config['upstream'])
+                    self.resolver.update(
+                        blocked_domains=self.policy['blocked_domains'],
+                        upstream=upstream,
+                        safesearch=self.policy['safesearch'],
+                        block_doh=self.config.get('block_doh', False),
+                    )
+                    flush_dns_cache()
+                elif self.dns:
                     self.dns.stop()
                     if self.dns_v6:
                         self.dns_v6.stop()
@@ -426,21 +517,26 @@ class Runtime:
                     self.network_wake.set()
                 if applied and payload['type'] == 'unlock':
                     self.event('override_granted', 'parent_override')
-                    self.command_notices.append('Ba mẹ đã cho em mở máy. Em có thể đăng nhập lại vào Windows.')
+                    self.command_notices.append('Ba mẹ đã mở khóa tạm thời máy cho em đến hết hôm nay. Em có thể đăng nhập lại vào Windows.')
                 elif applied and payload['type'] == 'normal':
-                    self.command_notices.append('Ba mẹ đã đưa máy về lịch và thời gian sử dụng bình thường.')
-                elif applied and payload['type'] == 'add_time' and not payload.get('request_ts'):
+                    self.command_notices.append('Ba mẹ đã đưa máy về chế độ bình thường theo lịch và hạn mức hôm nay.')
+                elif applied and payload['type'] == 'add_time' and not payload.get('request_ts') and not payload.get('carryover'):
                     mins = max(1, int(round(payload.get('seconds', 900) / 60)))
                     reason = str(payload.get('reason') or '').strip()
-                    self.command_notices.append(f'Ba mẹ đã cộng thêm {mins} phút cho em. {reason}'.strip())
+                    label = 'giải trí ' if payload.get('target') == 'entertainment' else 'sử dụng '
+                    self.command_notices.append(f'Ba mẹ đã cộng thêm {mins} phút {label}cho em.' + (f' Lý do: {reason}' if reason else ''))
                 if payload['type'] == 'delete_data':
                     # Preserve only cleanup credentials until the server confirms ACK.
                     self.stop.set()
                     self.acknowledge_deletion(payload['id'])
 
     def acknowledge_deletion(self, command_id):
+        final_usage = self.store.get('final_usage') or {}
+        payload = {}
+        if final_usage.get('usage_date') and type(final_usage.get('quota_used_sec')) is int:
+            payload = {'usage_date': final_usage['usage_date'], 'quota_used_sec': final_usage['quota_used_sec']}
         try:
-            self.sync.call('POST', '/api/device/commands/' + command_id + '/ack', {})
+            self.sync.call('POST', '/api/device/commands/' + command_id + '/ack', payload)
         except HTTPFailure as error:
             # A committed deletion ACK revokes tokens. If its response was lost,
             # that permanent revocation is safe evidence to finish local cleanup.
@@ -448,6 +544,7 @@ class Runtime:
                 raise
         with self.store.transaction() as db:
             self.store.write(db, 'pending_acks', [])
+            self.store.write(db, 'final_usage', None)
             self.store.write(db, 'credentials_dpapi', None)
 
     def run(self):
@@ -502,7 +599,8 @@ class Runtime:
                     if self.stop.is_set():
                         break
                     pending_warnings = self.snapshot['warnings']
-                    self.snapshot = self.engine.tick(**self.observation)
+                    obs = {'locked': self._is_locked_now(), 'idle_seconds': self.observation['idle_seconds']}
+                    self.snapshot = self.engine.tick(**obs)
                     if self.snapshot['stop']:
                         break
                     for warning in self.snapshot['warnings']:

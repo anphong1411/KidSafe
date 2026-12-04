@@ -2,7 +2,7 @@
 (() => {
   if (window.kidSafeLoaded) return;
   window.kidSafeLoaded = true;
-  let state = {}, timer, loadSequence = 0, loading = false;
+  let state = {}, timer, loadSequence = 0, loading = false, eyeBreakTimer = null, eyeBreakLeft = 0;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const minutes = (n) => `${Math.floor(Number(n || 0)/60)} phút`;
@@ -164,8 +164,8 @@
   const stamp = (s) => s ? new Date(typeof s === 'number' ? s*1000 : s).toLocaleString('vi-VN') : 'Chưa kết nối';
   const categories = {education:'Giáo dục',entertainment:'Giải trí',social:'Mạng xã hội',games:'Trò chơi',age_inappropriate:'Không phù hợp lứa tuổi (nội dung người lớn)',shopping:'Mua sắm',unclassified:'Chưa phân loại'};
   const titles = {lock:'Khóa ngay',unlock:'Mở khóa tạm thời',normal:'Quay lại bình thường',add_time:'Cộng thêm giờ',reduce_budget:'Đổi phần chia offline',delete_data:'Xóa dữ liệu'};
-  function commandTitle(type, seconds=900) {
-    return type==='add_time' ? 'Cộng '+minutes(seconds) : titles[type]||type;
+  function commandTitle(type, seconds=900, target='normal') {
+    return type==='add_time' ? 'Cộng '+minutes(seconds)+(target==='entertainment'?' giải trí':'') : titles[type]||type;
   }
   function commandStatus(command) {
     const label = command.ack ? 'Máy đã xác nhận' : command.expired ? 'Hết hạn · Chưa có xác nhận' : 'Chờ máy xác nhận';
@@ -244,13 +244,19 @@
     const target=devices.length
       ? `<div class="quick-target"><label for="quick-device">Thiết bị mục tiêu<select id="quick-device" aria-describedby="quick-target-status">${devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${online(d)?'Online':'Offline'}</option>`).join('')}</select></label><div id="quick-target-status" class="quick-target-status" aria-live="polite"></div><div class="quick-normal-action"><button type="button" id="quick-normal-btn" class="soft-button" data-quick-command="normal">Quay lại bình thường</button><span class="caption">Hủy Khóa ngay / Mở khóa tạm thời và áp lại lịch + giờ còn lại</span></div></div>`
       : `<div class="pairing-empty"><p>Chưa có thiết bị của con. Tạo mã ghép đôi và kết nối máy trước khi gửi lệnh.</p><select disabled aria-label="Thiết bị mục tiêu"><option>Chọn máy cần điều khiển...</option></select><a class="soft-button" href="/app/devices?child=${child}">Đến trang ghép đôi →</a></div>`;
-    const quotaBar=`<div class="quick-quota-bar"><div class="quick-quota-head"><div><span class="caption">Thời gian còn lại hôm nay (quỹ giờ bình thường)</span><div class="quick-quota-nums"><strong>Còn ${shortTime(remaining)}</strong><span> / Tổng ${shortTime(limit)}</span></div></div><div class="quick-quota-meta"><span>Đã dùng bình thường: <strong>${shortTime(used)}</strong></span>${extra?`<span>Giờ ngoại lệ (không trừ quỹ): <strong>${shortTime(extra)}</strong></span>`:''}${pendingExtra?`<span>Đang chờ máy nhận: <strong>+${shortTime(pendingExtra)}</strong></span>`:''}</div></div>${quotaProgress(used,limit)}</div>`;
+    const ent = state.today.entertainment_today || {quota_sec:0, remaining_sec:0};
+    const quotaBar=`<div class="quick-quota-bar"><div class="quick-quota-head"><div><span class="caption">Thời gian còn lại hôm nay (quỹ giờ bình thường)</span><div class="quick-quota-nums"><strong>Còn ${shortTime(remaining)}</strong><span> / Tổng ${shortTime(limit)}</span></div></div><div class="quick-quota-meta"><span>Đã dùng bình thường: <strong>${shortTime(used)}</strong></span><span>Giải trí còn lại: <strong>${shortTime(ent.remaining_sec)}</strong> / ${shortTime(ent.quota_sec)}</span>${extra?`<span>Giờ ngoại lệ (không trừ quỹ): <strong>${shortTime(extra)}</strong></span>`:''}${pendingExtra?`<span>Đang chờ máy nhận: <strong>+${shortTime(pendingExtra)}</strong></span>`:''}</div></div>${quotaProgress(used,limit)}</div>`;
     const presets=[5,10,15,30,60].map(m=>`<button type="button" class="quick-preset${m===15?' active':''}" data-preset-minutes="${m}">+${m}p</button>`).join('');
-    const addCard=`<section class="panel quick-action-card quick-add-card"><div class="quick-card-icon">${icon('clock')}</div><h2>Cộng thêm giờ</h2><p>Cộng vào quỹ giờ hôm nay, vẫn giữ lịch và quy tắc chặn.</p><div class="quick-presets" role="group" aria-label="Mức thời gian gợi ý">${presets}</div><div class="quick-add-fields"><label><span>Số phút thêm (1–1440)</span><input id="quick-add-minutes" type="number" min="1" max="1440" step="1" value="15" inputmode="numeric" ${devices.length?'':'disabled'}></label><label><span>Lý do cho con (tùy chọn)</span><input id="quick-add-reason" type="text" maxlength="200" placeholder="Ví dụ: Thưởng con làm xong bài..." ${devices.length?'':'disabled'}></label></div><button id="quick-add-submit" class="primary add-time" data-quick-command="add_time" ${devices.length?'':'disabled'}>Cộng +15 phút</button></section>`;
+    const addCard=`<section class="panel quick-action-card quick-add-card"><div class="quick-card-icon">${icon('clock')}</div><h2>Cộng thêm giờ</h2><p>Cộng vào quỹ giờ dùng máy hoặc quỹ giờ chơi giải trí hôm nay.</p><div class="quick-presets" role="group" aria-label="Mức thời gian gợi ý">${presets}</div><div class="quick-add-fields"><label><span>Cộng vào quỹ</span><select id="quick-add-target" ${devices.length?'':'disabled'}><option value="normal">Giờ dùng máy (hạn mức chung)</option><option value="entertainment">Giờ chơi giải trí (trò chơi &amp; video)</option></select></label><label><span>Số phút thêm (1–1440)</span><input id="quick-add-minutes" type="number" min="1" max="1440" step="1" value="15" inputmode="numeric" ${devices.length?'':'disabled'}></label><label><span>Lý do cho con (tùy chọn)</span><input id="quick-add-reason" type="text" maxlength="200" placeholder="Ví dụ: Thưởng con làm xong bài..." ${devices.length?'':'disabled'}></label></div><button id="quick-add-submit" class="primary add-time" data-quick-command="add_time" ${devices.length?'':'disabled'}>Cộng +15 phút</button></section>`;
     const basicCards=[['lock','Khóa máy ngay','KidSafe báo cho con trước khi khóa màn hình.','Khóa máy ngay','danger'],['unlock','Mở khóa tạm thời','Cho phép dùng máy đến hết ngày. Nếu đang ở màn hình khóa, con đăng nhập lại vào Windows.','Mở khóa','primary']];
     const cardsHtml=basicCards.map(([symbol,title,description,label,style],i)=>`<section class="panel quick-action-card"><div class="quick-card-icon">${icon(symbol)}</div><h2>${title}</h2><p>${description}</p><button class="${style}" data-quick-command="${['lock','unlock'][i]}" ${devices.length?'':'disabled'}>${label}</button></section>`).join('')+addCard;
     const cmdRows=commandHistory(8);
-    return `<div class="stack">${panel('Chọn thiết bị & trạng thái hôm nay',target+quotaBar)}<div class="quick-control-grid">${cardsHtml}</div><p class="caption quick-explanation">Mở khóa tạm thời không trừ vào quỹ giờ bình thường còn lại (thời gian dùng trong lúc mở khóa được tính riêng là giờ ngoại lệ). Sau khi dùng Khóa máy ngay hoặc Mở khóa tạm thời, bấm «Quay lại bình thường» để đưa máy về lại lịch và quỹ giờ hôm nay. Quy tắc chặn ứng dụng và website vẫn áp dụng.</p>${panel('Trạng thái lệnh gần đây',cmdRows)}</div>`;
+    const pauseUntil = state.preferences?.pause_until || 0;
+    const pauseLeft = Math.max(0, Math.ceil((pauseUntil - Date.now()/1000)/60));
+    const pauseCard = `<section class="panel"><div class="panel-heading"><h2>Tạm nghỉ của phụ huynh (2 giờ)</h2></div>${pauseLeft > 0
+      ? `<div class="pause-banner"><div><strong>Đang bật chế độ tạm nghỉ</strong><p class="caption">Còn khoảng ${pauseLeft} phút (đã ghi nhật ký trên máy chủ). Lưu ý: bản agent Windows hiện tại vẫn giữ lọc ứng dụng và DNS khi mở khóa.</p></div><button type="button" class="danger" data-action="stop-pause">Kết thúc tạm nghỉ</button></div>`
+      : `<div class="actions"><div><p class="caption">Ghi nhận trạng thái tạm nghỉ 2 giờ trên máy chủ và nhật ký kiểm toán. (Agent Windows cần bản hỗ trợ lệnh tạm nghỉ để dừng toàn bộ kiểm soát cục bộ.)</p></div><button type="button" data-action="start-pause">Bật tạm nghỉ 2 giờ</button></div>`}</section>`;
+    return `<div class="stack">${panel('Chọn thiết bị & trạng thái hôm nay',target+quotaBar)}<div class="quick-control-grid">${cardsHtml}</div>${pauseCard}<p class="caption quick-explanation">Mở khóa tạm thời không trừ vào quỹ giờ bình thường còn lại (thời gian dùng trong lúc mở khóa được tính riêng là giờ ngoại lệ). Sau khi dùng Khóa máy ngay hoặc Mở khóa tạm thời, bấm «Quay lại bình thường» để đưa máy về lại lịch và quỹ giờ hôm nay. Quy tắc chặn ứng dụng và website vẫn áp dụng.</p>${panel('Trạng thái lệnh gần đây',cmdRows)}</div>`;
   }
   function toolsSummary() {
     const stats=state.policyStats, child=esc(document.body.dataset.child);
@@ -271,7 +277,10 @@
     const entertainment=state.today.entertainment_today;
     const missingReports=entertainment.devices_count-entertainment.reporting_devices;
     const awaitingReports=missingReports>0&&entertainment.reporting_devices===0;
-    return `<div class="metrics">
+    const pauseUntil = state.preferences?.pause_until || 0;
+    const pauseLeft = Math.max(0, Math.ceil((pauseUntil - Date.now()/1000)/60));
+    const pauseBanner = pauseLeft > 0 ? `<div class="pause-banner"><div><strong>Đang trong chế độ tạm nghỉ của phụ huynh (còn ~${pauseLeft} phút)</strong><p class="caption">Đã ghi nhận trên máy chủ &amp; nhật ký kiểm toán.</p></div><a class="soft-button" href="/app/quick-control?child=${child}">Quản lý tạm nghỉ →</a></div>` : '';
+    return `${pauseBanner?`<div class="stack">${pauseBanner}</div>`:''}<div class="metrics">
       <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('clock')}</div><h2>Thời gian dùng máy hôm nay</h2></div><div class="metric-value"><strong>${shortTime(used)}</strong><span>/ ${shortTime(limit)}</span></div>${extra?`<p class="metric-note">Giờ ngoại lệ: ${shortTime(extra)}, ghi riêng.</p>`:''}${state.today.pending_extra_seconds?`<p class="metric-note">+${shortTime(state.today.pending_extra_seconds)} đang chờ máy nhận.</p>`:''}<div class="metric-bottom">${quotaProgress(used,limit)}</div></section>
       <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('gamepad')}</div><h2>Giải trí còn lại hôm nay</h2></div><div class="metric-value"><strong>${awaitingReports?'—':Math.floor(entertainment.remaining_sec/60)+'p'}</strong><span>/ ${Math.floor(entertainment.quota_sec/60)}p</span></div>${missingReports>0?`<p class="metric-note">${awaitingReports?'':'Tạm tính. '}Chờ dữ liệu từ ${missingReports}/${entertainment.devices_count} máy.</p>`:''}<div class="metric-bottom">${awaitingReports?'':entertainmentProgress(entertainment,missingReports>0)}</div></section>
       <section class="metric"><div class="metric-title"><div class="metric-icon">${icon('bell')}</div><h2>Yêu cầu đang chờ duyệt</h2></div><div class="metric-value"><strong>${pending}</strong></div><div class="metric-bottom"><a class="soft-button" href="/app/requests?child=${child}">Xem yêu cầu →</a></div></section>
@@ -319,7 +328,10 @@
       <div class="schedule-legend"><span><i class="swatch" aria-hidden="true"></i>Được phép sử dụng</span><span><i class="swatch swatch-locked" aria-hidden="true"></i>Khung giờ khóa máy</span></div>
       <div id="schedule-warning" class="schedule-warning" role="status" hidden></div>
       <button class="primary" data-action="save-schedule">Lưu lịch sử dụng</button>`;
-    return `<div class="stack time-settings">${panel('Hạn mức dùng chung',quotaForm)}${panel('Ngày lễ của con',holidayForm)}${panel('Lịch sử dụng trong tuần',schedule,weekActions)}</div>`;
+    const eyeEnabled = Boolean(state.preferences?.eye_break_enabled);
+    const eyeBreakPanel = panel('Nhắc nghỉ mắt 20-20-20 (học sinh tiểu học)',
+      `<div class="row"><div class="row-name"><h3>Gợi ý nghỉ mắt định kỳ</h3><small>Khi bật, màn hình của con hiển thị hướng dẫn quy tắc 20-20-20 (mỗi 20 phút nhìn xa 6 mét trong 20 giây) và đồng hồ đếm 20 giây.</small></div><button class="group-toggle" type="button" role="switch" data-action="toggle-eye-break" aria-label="Bật nhắc nghỉ mắt 20-20-20" aria-checked="${eyeEnabled}"><span class="group-switch" aria-hidden="true"></span><span data-toggle-label>${eyeEnabled?'Bật':'Tắt'}</span></button></div>`);
+    return `<div class="stack time-settings">${panel('Hạn mức dùng chung',quotaForm)}${eyeBreakPanel}${panel('Ngày lễ của con',holidayForm)}${panel('Lịch sử dụng trong tuần',schedule,weekActions)}</div>`;
   }
 
   function holidayField(day) {
@@ -446,10 +458,18 @@
     const hours = window ? [window.days.length===7?'':window.days.map(day=>shortDays[day]).join(', '),
       clockLabel(window.start_minute)+' – '+clockLabel(window.end_minute)].filter(Boolean).join(' • ') : 'Theo lịch chung';
     const exhausted = group.enabled && group.mode==='entertainment' && state.today.entertainment_today?.remaining_sec===0;
-    const groupExhausted = group.enabled && group.mode==='custom' && (state.today.app_group_today_seconds?.[key]||0)>=group.quota_sec;
+    const reportedGroups = state.today.app_group_today_seconds;
+    const hasGroupUsed = reportedGroups && Object.prototype.hasOwnProperty.call(reportedGroups, key);
+    const groupUsedSec = hasGroupUsed ? reportedGroups[key] : null;
+    const groupExhausted = group.enabled && group.mode==='custom' && (groupUsedSec || 0)>=group.quota_sec;
+    const usedBadge = group.mode==='custom'
+      ? `<span class="group-badge">${groupUsedSec === null ? 'Đã dùng hôm nay: Chưa có dữ liệu' : `Đã dùng: ${minutes(groupUsedSec)} / ${minutes(group.quota_sec)}`}</span>`
+      : group.mode==='entertainment' && groupUsedSec !== null
+      ? `<span class="group-badge">Đã dùng hôm nay: ${minutes(groupUsedSec)}</span>`
+      : '';
     const locked = !group.enabled ? 'Đã khóa nhóm' : exhausted ? 'Đã khóa do hết giờ giải trí' :
       groupExhausted ? 'Đã khóa do hết giờ của nhóm' : '';
-    return `<span class="group-badge">${mode}</span><span class="group-badge">${hours}</span>${locked?`<span class="group-badge group-badge-danger">${locked}</span>`:''}`;
+    return `<span class="group-badge">${mode}</span><span class="group-badge">${hours}</span>${usedBadge}${locked?`<span class="group-badge group-badge-danger">${locked}</span>`:''}`;
   }
 
   function groupPreview(key, group) {
@@ -709,29 +729,36 @@
     age_inappropriate:'shield',shopping:'folder',unclassified:'globe',safesearch:'search'};
   const domainInputError = 'Chỉ nhập tên miền (ví dụ: facebook.com), không nhập đường dẫn.';
 
-  function webSwitch(key, name, enabled) {
+  function webSwitch(key, name, enabled, countText='') {
     const label = key==='safesearch' ? 'Bật SafeSearch' : 'Chặn danh mục '+name;
     return `<li class="web-category"><div class="web-category-name">
-      <span class="group-icon web-icon web-icon-${key}">${icon(webSymbols[key])}</span><strong>${name}</strong>
+      <span class="group-icon web-icon web-icon-${key}">${icon(webSymbols[key])}</span><div><strong>${name}</strong>${countText?`<br><small class="muted">${esc(countText)}</small>`:''}</div>
       </div><button class="group-toggle" type="button" role="switch" data-web-switch="${key}"
         aria-label="${label}" aria-checked="${enabled}"><span class="group-switch" aria-hidden="true"></span>
         <span data-toggle-label>${enabled?'Bật':'Tắt'}</span></button></li>`;
   }
 
   function webDomainTags(domains) {
-    const names = [...new Set(domains)];
-    if (!names.length) return '<p class="web-empty">Chưa có tên miền chặn riêng.</p>';
-    return `<ul class="web-tags" aria-label="Tên miền chặn riêng">${names.map(name=>
-      `<li class="web-tag"><span>${esc(name)}</span><button type="button" data-web-remove="${esc(name)}"
-      aria-label="Bỏ chặn riêng ${esc(name)}">×</button></li>`).join('')}</ul>`;
+    if (!domains?.length) return '<p class="web-empty">Chưa có tên miền chặn riêng nào.</p>';
+    return `<ul class="web-tags">${domains.map(host =>
+      `<li class="web-tag"><span>${esc(host)}</span><button type="button" data-web-remove="${esc(host)}" aria-label="Bỏ chặn ${esc(host)}">×</button></li>`
+    ).join('')}</ul>`;
+  }
+
+  function webCatalogRows(items) {
+    if (!items.length) return empty('Không có tên miền nào khớp bộ lọc.');
+    return items.map(item=>row(item.domain, `<span class="group-badge">${esc(categories[item.category] || item.category)}</span>`, item.default_block_6_11 ? 'Mặc định chặn cho 6–11 tuổi' : '')).join('');
   }
 
   function webView() {
+    const counts = state.webCatalog?.counts || {};
     const categoryRows = Object.entries(categories).map(([key,name]) =>
-      webSwitch(key,name,state.policy.blocked_categories.includes(key)));
-    categoryRows.push(webSwitch('safesearch','Bật SafeSearch',state.policy.safesearch));
-    return `<div class="equal-col web-layout">
-      ${panel('Lọc theo danh mục',`<ul id="web-categories" class="web-category-list">${categoryRows.join('')}</ul>`)}
+      webSwitch(key,name,state.policy.blocked_categories.includes(key), counts[key] ? `${counts[key]} tên miền mẫu` : ''));
+    categoryRows.push(webSwitch('safesearch','Bật SafeSearch',state.policy.safesearch, 'Cưỡng chế tìm kiếm an toàn'));
+    const presetButton = '<button type="button" class="soft-button" data-action="web-preset-6-11">Áp dụng mặc định 6–11 tuổi</button>';
+    const catalogFilter = `<div class="catalog-controls"><label><span>Tìm tên miền trong danh mục (${state.webCatalog?.total || 0} mục)</span><input id="web-catalog-search" type="search" placeholder="Ví dụ: youtube, khan, roblox..."></label><label><span>Lọc theo nhóm</span><select id="web-catalog-cat"><option value="">Tất cả nhóm</option>${Object.entries(categories).map(([k,v])=>`<option value="${k}">${v} (${counts[k]||0})</option>`).join('')}</select></label></div><div id="web-catalog-list" class="catalog-list">${webCatalogRows(state.webCatalog?.items || [])}</div>`;
+    return `<div class="stack"><div class="equal-col web-layout">
+      ${panel('Lọc theo danh mục',`<ul id="web-categories" class="web-category-list">${categoryRows.join('')}</ul>`,presetButton)}
       ${panel('Tên miền chặn riêng',`<form id="web-domain-form" novalidate>
         <label for="web-domain">Tên miền hoặc liên kết</label>
         <div class="web-add"><input id="web-domain" name="host" type="text" placeholder="facebook.com"
@@ -739,7 +766,7 @@
           <button type="submit" class="primary">+ Thêm chặn</button></div>
         <p id="web-domain-error" role="alert" hidden></p>
         </form><div id="web-domain-tags" aria-live="polite">${webDomainTags(state.policy.blocked_domains)}</div>`)}
-      </div>`;
+      </div>${panel('Bảng phân loại website tham khảo (mẫu 235 tên miền)',catalogFilter)}</div>`;
   }
 
   function webHostname(value) {
@@ -852,7 +879,7 @@
     return commands.length ? commands.map(command=>{
       const reason = command.payload?.reason ? ` · Lý do: ${command.payload.reason}` : '';
       const device = state.devices.find(item=>item.id===command.device_id)?.name || 'Thiết bị';
-      return row(commandTitle(command.type,command.payload?.seconds),commandStatus(command),`${device} · ${stamp(command.created)}${reason}`);
+      return row(commandTitle(command.type,command.payload?.seconds,command.payload?.target),commandStatus(command),`${device} · ${stamp(command.created)}${reason}`);
     }).join('') : empty('Chưa có lệnh được gửi.');
   }
 
@@ -865,14 +892,26 @@
     const content=requests.length?requests.map(r=>{
       const target='data-device="'+esc(r.device_id)+'" data-request="'+esc(r.ts)+'"';
       const minutes=r.requested_minutes??15;
+      const isEnt = r.subject==='entertainment_time' || r.target==='entertainment';
       const status = r.status==='sent' && expired.has(r.command_id) ? 'expired' : r.status;
       const controls=labels[status]
         ? `<span class="state">${labels[status]}</span>${r.reason?`<p class="decision-reason-note">Lời nhắn: ${esc(r.reason)}</p>`:''}`
         : `<div class="request-decision-controls"><label>Gợi ý nhanh (tùy chọn)<select data-decision-preset><option value="">Chọn mẫu hoặc tự nhập bên dưới...</option><option value="Đã đến giờ nghỉ.">Đã đến giờ nghỉ.</option><option value="Em cần chuẩn bị cho buổi học.">Em cần chuẩn bị cho buổi học.</option><option value="Để em hoàn thành việc đang làm.">Để em hoàn thành việc đang làm.</option><option value="Con đã hoàn thành bài tập hôm nay.">Con đã hoàn thành bài tập hôm nay.</option></select></label><label>Lời nhắn / giải thích gửi con (tùy chọn)<input type="text" maxlength="200" data-decision-reason placeholder="Nhập lý do đồng ý hoặc giải thích vì sao chưa thể thêm giờ..."></label>
-          <div class="actions"><button class="primary" data-command="add_time" ${target}>Đồng ý +${minutes} phút</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
-      return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút</h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small>${r.message ? `<p>Lời con nhắn: ${esc(r.message)}</p>` : ''}</div><div>${controls}</div></div>`;
+          <div class="actions"><button class="primary" data-command="add_time" ${target} data-target="${isEnt?'entertainment':'normal'}">Đồng ý +${minutes} phút${isEnt?' giải trí':''}</button><button data-command="decline" ${target}>Không đồng ý</button></div></div>`;
+      return `<div class="row"><div class="row-name"><h3>Con xin thêm ${minutes} phút ${isEnt?'chơi giải trí':'dùng máy'} <span class="group-badge">${isEnt?'Giải trí':'Dùng máy'}</span></h3><small>${esc(stamp(r.ts))} · ${esc(state.devices.find(d=>d.id===r.device_id)?.name||'Thiết bị')}</small>${r.message ? `<p>Lời con nhắn: ${esc(r.message)}</p>` : ''}</div><div>${controls}</div></div>`;
     }).join(''):empty('Chưa có yêu cầu xin thêm giờ.');
-    return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${panel('Lệnh đã gửi',commandHistory())}</div>`;
+    const tasks = state.tasks || [];
+    const activeDevices = state.devices.filter(d=>!d.revoked);
+    const taskForm = `<form id="task-create-form"><div class="task-form-grid"><label><span>Tên nhiệm vụ cho con</span><input name="title" required maxlength="120" placeholder="Ví dụ: Làm xong 2 bài Toán"></label><label><span>Thưởng (phút)</span><input name="reward_minutes" type="number" min="1" max="120" step="1" value="15" required></label></div><label><span>Ghi chú (tùy chọn)</span><input name="note" maxlength="240" placeholder="Nhắc con tự kiểm tra lại kết quả..."></label><div class="actions"><button type="submit" class="primary">+ Giao nhiệm vụ</button></div></form>`;
+    const taskRows = tasks.length ? tasks.map(t=>{
+      const statusBadge = t.status==='completed' ? `<span class="state online">Đã thưởng +${t.reward_minutes}p</span>` : `<span class="state">Chờ hoàn thành (+${t.reward_minutes}p)</span>`;
+      const actionBtns = t.status==='pending'
+        ? `<div class="actions"><button type="button" class="primary" data-task-complete="${esc(t.id)}" ${activeDevices.length?'':'disabled'}>Hoàn thành &amp; Thưởng +${t.reward_minutes}p</button><button type="button" data-task-delete="${esc(t.id)}">Xóa</button></div>`
+        : `<button type="button" data-task-delete="${esc(t.id)}">Xóa</button>`;
+      return `<div class="row"><div class="row-name"><h3>${esc(t.title)}</h3>${statusBadge}${t.note?`<small>${esc(t.note)}</small>`:''}</div><div>${actionBtns}</div></div>`;
+    }).join('') : empty('Chưa có nhiệm vụ nào. Giao nhiệm vụ để thưởng thêm giờ khi con hoàn thành.');
+    const taskPanel = panel('Nhiệm vụ & Thưởng giờ', taskForm + (activeDevices.length ? '' : '<p class="caption">Cần ghép ít nhất một thiết bị trước khi bấm thưởng giờ.</p>') + taskRows);
+    return `<div class="stack">${panel('Lời nhắn xin thêm giờ',content)}${taskPanel}${panel('Lệnh đã gửi',commandHistory())}</div>`;
   }
   function devicesView() {
     const childApp = '<p>Sau khi ghép đôi, con mở KidSafe trên máy Windows để xem thời gian, hoạt động trong ngày và xin thêm giờ.</p><p>Con không cần tài khoản web. Bấm biểu tượng KidSafe ở khay hệ thống để mở lại màn hình Hôm nay của em.</p>';
@@ -898,12 +937,34 @@
     return `<div class="stack">${panel('Máy của con',deviceRows()+budgetHelp+actions)}${panel('App KidSafe của con',childApp)}${panel('Thu hồi & xóa thiết bị',revoke||empty('Chưa có thiết bị để thu hồi.'))}${panel('Xóa hồ sơ con',deleteProfile)}</div>`;
   }
 
+  function weeklyChart() {
+    const buckets = (state.month?.weekly_buckets || []).slice(-4);
+    if (!buckets.length) return empty('Chưa có dữ liệu 4 tuần gần đây.');
+    const max = Math.max(60, ...buckets.map(b=>b.total_seconds));
+    return `<div class="bar-chart report-chart week-bar-chart" role="img" aria-label="Thời gian 4 tuần gần đây">
+      <div class="chart-guides" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      ${buckets.map(b=>`<div class="day-bar">
+        <span>${shortTime(b.total_seconds)}</span>
+        <div class="bar-track"><svg class="bar-svg" viewBox="0 0 44 120" preserveAspectRatio="none" aria-hidden="true"><rect class="bar-fill" x="0" y="${120-b.total_seconds/max*120}" width="44" height="${b.total_seconds/max*120}"/></svg></div>
+        <small>${b.start.slice(8)}/${b.start.slice(5,7)}–${b.end.slice(8)}/${b.end.slice(5,7)}</small></div>`).join('')}
+    </div>`;
+  }
+
   function reportsView() {
-    const download = `<a class="soft-button report-export" href="/api/${esc(base())}/reports.csv" download hx-boost="false">${icon('download')} Xuất báo cáo (CSV)</a>`;
+    const childName = $('#child-select option:checked')?.textContent || 'Hồ sơ con';
+    const printHeader = `<div class="print-only-header"><h2>Báo cáo KidSafe · ${esc(childName)}</h2><p>Kỳ báo cáo: 7 ngày và 4 tuần đến ${esc(state.week.through_date || dayKey())}</p></div>`;
+    const download = `<div class="report-actions"><a class="soft-button report-export" href="/api/${esc(base())}/reports.csv" download hx-boost="false">${icon('download')} Xuất CSV</a><button type="button" class="soft-button" data-action="print-report">In / Lưu PDF</button></div>`;
+    const period = state.reportPeriod === 'weekly' ? 'weekly' : 'daily';
+    const tabs = `<div class="report-tabs" role="group" aria-label="Chế độ biểu đồ"><button type="button" data-report-period="daily" aria-pressed="${period==='daily'}">Theo ngày (7 ngày)</button><button type="button" data-report-period="weekly" aria-pressed="${period==='weekly'}">Theo tuần (4 tuần)</button></div>`;
+    const chartBody = period === 'weekly' ? weeklyChart() : chart({guides:true});
     const days = Object.entries(state.week.daily_seconds).sort().reverse().map(([day,value])=>row(day,minutes(value),`Trong đó giờ ngoại lệ: ${minutes(state.week.exception_seconds[day]||0)}`)).join('');
-    return `<div class="stack report-layout">${panel('Thời lượng trong 7 ngày',chart({guides:true}),download)}
+    const blockedStats = `<div class="summary-stats">${row('Tổng lượt bị chặn (7 ngày)', String(state.week.blocked_count || 0))}${row('Ứng dụng bị chặn', String(state.week.blocked_app_count || 0))}${row('Tên miền bị chặn', String(state.week.blocked_domain_count || 0))}</div>`;
+    return `${printHeader}<div class="stack report-layout">${panel(period==='weekly'?'Thời lượng 4 tuần qua':'Thời lượng trong 7 ngày',tabs+chartBody,download)}
+      ${panel('Thống kê chặn trong 7 ngày', blockedStats)}
       <div class="equal-col reports-top">${panel('10 ứng dụng dùng nhiều nhất',list(state.week.top_apps,minutes))}
       ${panel('10 tên miền truy vấn nhiều nhất',list(state.week.top_domains,n=>n+' lượt'))}</div>
+      <div class="equal-col reports-top">${panel('Top ứng dụng bị chặn (7 ngày)',list(state.week.blocked_apps || [],n=>n+' lần'))}
+      ${panel('Top tên miền bị chặn (7 ngày)',list(state.week.blocked_domains || [],n=>n+' lần'))}</div>
       ${panel('Theo từng ngày',days||empty('Chưa có thời lượng được đồng bộ.'))}</div>`;
   }
   const auditTitle = 'Những thay đổi liên quan đến con';
@@ -925,7 +986,21 @@
   function auditPanel() {
     return panel(auditTitle,auditTimeline(state.audit,state.policy.timezone));
   }
-  function privacyView(){return `<div class="stack">${panel('Minh bạch với con',`<p>KidSafe chỉ ghi thời gian, ứng dụng và tên miền tối thiểu để thực hiện quy tắc. Không ghi nội dung chat, ảnh màn hình, phím bấm hoặc URL đầy đủ.</p><p>Dữ liệu hoạt động được giữ tối đa 90 ngày. Con có thể xem cùng dữ liệu hoạt động và các thay đổi liên quan đến mình.</p>`)}${auditPanel()}${panel('Xóa dữ liệu của con',`<p>Xóa dữ liệu trên server ngay và gửi lệnh xóa tới các máy. Máy đang offline cần kết nối lại và xác nhận. Việc xóa không thể hoàn tác.</p><button class="danger" data-action="delete-child">Xóa toàn bộ dữ liệu của con</button>`)}</div>`;}
+  function auditDetailTable() {
+    const rows = state.auditFull || [];
+    const offset = state.auditOffset || 0;
+    if (!rows.length) return empty('Chưa có bản ghi kiểm toán nào ở trang này.');
+    const body = rows.map(a => {
+      const when = stamp(a.ts);
+      const oldJson = a.old ? JSON.stringify(a.old) : '—';
+      const newJson = a.new ? JSON.stringify(a.new) : '—';
+      return `<tr><td>${esc(when)}</td><td><code>${esc(a.actor)}</code></td><td><code>${esc(a.ip)}</code></td><td><strong>${esc(a.action)}</strong></td><td><code>${esc(oldJson)}</code></td><td><code>${esc(newJson)}</code></td></tr>`;
+    }).join('');
+    const pager = `<div class="audit-pager"><button type="button" data-audit-page="prev" ${offset<=0?'disabled':''}>← Trang trước</button><span class="caption">Mục ${offset+1}–${offset+rows.length}</span><button type="button" data-audit-page="next" ${rows.length<10?'disabled':''}>Trang sau →</button></div>`;
+    return `<div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>IP</th><th>Hành động</th><th>Giá trị cũ</th><th>Giá trị mới</th></tr></thead><tbody>${body}</tbody></table></div>${pager}`;
+  }
+
+  function privacyView(){return `<div class="stack">${panel('Minh bạch với con',`<p>KidSafe chỉ ghi thời gian, ứng dụng và tên miền tối thiểu để thực hiện quy tắc. Không ghi nội dung chat, ảnh màn hình, phím bấm hoặc URL đầy đủ.</p><p>Dữ liệu hoạt động được giữ tối đa 90 ngày. Con có thể xem cùng dữ liệu hoạt động và các thay đổi liên quan đến mình.</p>`)}${auditPanel()}${panel('Nhật ký kiểm toán chi tiết (ai · lúc nào · IP · cũ/mới)',`<div id="audit-detail-panel">${auditDetailTable()}</div>`)}${panel('Xóa dữ liệu của con',`<p>Xóa dữ liệu trên server ngay và gửi lệnh xóa tới các máy. Máy đang offline cần kết nối lại và xác nhận. Việc xóa không thể hoàn tác.</p><button class="danger" data-action="delete-child">Xóa toàn bộ dữ liệu của con</button>`)}</div>`;}
 
   function childEmpty(kind) {
     const apps = kind==='apps';
@@ -966,7 +1041,26 @@
       <path d="M80 96q0 5-5 5m5-5q0 5 5 5" stroke="#254840" stroke-width="2" fill="none" stroke-linecap="round"/>
       <ellipse cx="53" cy="91" rx="6" ry="3" fill="#e9b8a1"/><ellipse cx="107" cy="91" rx="6" ry="3" fill="#e9b8a1"/>
     </svg>`;
+    const statusLabels = {pending:'Đang chờ ba mẹ trả lời',sent:'Ba mẹ đã đồng ý · Đang gửi tới máy',acknowledged:'Đã cộng thêm giờ!',declined:'Ba mẹ chưa đồng ý'};
+    const historyItems = (state.today.request_history || []).slice(0, 6).map(item => {
+      const badgeCls = item.status==='declined' ? 'declined' : item.status==='pending' ? 'pending' : '';
+      const mins = item.granted_minutes || item.requested_minutes || 15;
+      const isEnt = item.subject==='entertainment_time' || item.target==='entertainment';
+      return `<div class="child-history-item"><div><strong>Xin thêm ${mins} phút ${isEnt?'chơi giải trí':'dùng máy'}</strong><p>${esc(stamp(item.ts))}${item.reason ? ` · Ba mẹ nhắn: ${esc(item.reason)}` : ''}</p></div><span class="child-badge ${badgeCls}">${esc(statusLabels[item.status] || item.status)}</span></div>`;
+    }).join('');
+    const requestsPanel = panel('Lời xin thêm giờ gần đây', historyItems ? `<div class="child-history-list">${historyItems}</div>` : empty('Em chưa gửi lời xin thêm giờ nào.'));
+    const tasks = state.tasks || [];
+    const taskItems = tasks.slice(0, 8).map(t => `<div class="child-task-item"><div><strong>${esc(t.title)}</strong>${t.note?`<p>${esc(t.note)}</p>`:''}</div><span class="child-badge ${t.status==='completed'?'':'pending'}">${t.status==='completed' ? `Đã thưởng +${t.reward_minutes}p` : `Thưởng +${t.reward_minutes}p`}</span></div>`).join('');
+    const tasksPanel = tasks.length ? panel('Nhiệm vụ của em', `<div class="child-task-list">${taskItems}</div>`) : '';
+    const eyePanel = state.preferences?.eye_break_enabled
+      ? `<section class="panel child-eye-card"><div><h2>Quy tắc nghỉ mắt 20-20-20</h2><p>Mỗi 20 phút dùng máy, em hãy nhìn ra xa khoảng 6 mét trong 20 giây để mắt được nghỉ ngơi nhé!</p></div><button type="button" class="primary" id="eye-break-btn" data-action="eye-break-timer">${eyeBreakTimer ? `Đang nghỉ mắt: ${eyeBreakLeft}s` : 'Nghỉ mắt 20 giây'}</button></section>`
+      : '';
+    const pauseUntil = state.preferences?.pause_until || 0;
+    const pauseNote = pauseUntil > Date.now()/1000
+      ? `<section class="panel child-eye-card"><div><h2>Ba mẹ đang bật chế độ tạm nghỉ</h2><p>Còn khoảng ${Math.max(1, Math.ceil((pauseUntil - Date.now()/1000)/60))} phút tạm nghỉ theo ghi nhận của ba mẹ.</p></div></section>`
+      : '';
     return `<div class="child-today">
+      ${pauseNote}${eyePanel}
       <section class="panel child-time">
         <div class="child-remaining"><h2>Thời gian hôm nay</h2>
           <div class="child-time-number"><span>Còn</span> <strong>${Math.floor(remaining/60)}</strong> <span>phút</span></div></div>
@@ -984,6 +1078,7 @@
         ${panel('Hôm nay em đã dùng gì?',state.today.top_apps.length?list(state.today.top_apps,minutes):childEmpty('apps'))}
         ${panel('Các trang em đã dùng',state.today.top_domains.length?list(state.today.top_domains,n=>n+' lượt'):childEmpty('web'))}
       </div>
+      ${requestsPanel}${tasksPanel}
       <div class="child-audit">${auditPanel()}</div>
     </div>`;
   }
@@ -993,9 +1088,14 @@
     const canSend = !preview && (state.today.entertainment_today?.devices_count||0)>0;
     const info = preview ? 'Con gửi yêu cầu ngay trong app KidSafe trên máy Windows nhé.' :
       !canSend ? 'Nhờ bố mẹ ghép máy để em có thể xin thêm giờ nhé.' : '';
+    const kinds = [
+      ['more_time', 'Giờ dùng máy'],
+      ['entertainment_time', 'Giờ chơi giải trí']
+    ].map(([val, label]) => `<label class="child-minute-choice"><input type="radio" name="kind" value="${val}" ${val==='more_time'?'checked':''}> <span>${label}</span></label>`).join('');
     const choices = [5,10,15].map(value=>`<label class="child-minute-choice">
       <input type="radio" name="minutes" value="${value}" ${value===10?'checked':''}> <span>${value} phút</span></label>`).join('');
     modal('Xin thêm giờ',`<form id="child-request-form" data-request-key="${crypto.randomUUID()}">
+      <fieldset><legend>Em muốn xin loại giờ nào?</legend><div class="child-minute-choices">${kinds}</div></fieldset>
       <fieldset><legend>Em muốn xin thêm bao nhiêu phút?</legend><div class="child-minute-choices">${choices}</div></fieldset>
       ${info?`<p>${info}</p>`:''}
       <button type="submit" class="primary child-request-button" ${canSend?'':'disabled'}>Gửi bố mẹ</button>
@@ -1024,7 +1124,7 @@
   async function load({background=false}={}) {
     if(background&&(loading||backgroundRefreshBlocked())){scheduleRefresh();return;}
     const selectedQuick=$('#quick-device')?.value;
-    const draftAdd=background?{minutes:$('#quick-add-minutes')?.value,reason:$('#quick-add-reason')?.value}:null;
+    const draftAdd=background?{minutes:$('#quick-add-minutes')?.value,reason:$('#quick-add-reason')?.value,target:$('#quick-add-target')?.value}:null;
     const draftRequests=background?Object.fromEntries([...document.querySelectorAll('.row [data-decision-reason]')].map(el=>{const btn=el.closest('.row')?.querySelector('[data-request]');return btn?[btn.dataset.device+'-'+btn.dataset.request,el.value]:null;}).filter(Boolean)):null;
     clearTimeout(timer);
     if(location.pathname.startsWith('/app/')) {
@@ -1048,13 +1148,17 @@
     const scope='children/'+child;
     const current=()=>sequence===loadSequence&&screen===$('#screen')&&view===document.body.dataset.view&&child===document.body.dataset.child;
     try {
-      const [p,devices,today,week,audit,childAccount]=await Promise.all([
+      const [p,devices,today,week,audit,childAccount,webCatalog,month,auditFull,tasks]=await Promise.all([
         api(scope+'/policy'),view==='child'?[]:api(scope+'/devices'),api(scope+'/reports?days=1'),
         view==='child'?null:api(scope+'/reports?days=7'),['child','privacy'].includes(view)?api(scope+'/audit/recent'):[],
-        view==='devices'?api(scope+'/account'):null
+        view==='devices'?api(scope+'/account'):null,
+        view==='web'?api('web/catalog?limit=60'):null,
+        view==='reports'?api(scope+'/reports?days=28'):null,
+        view==='privacy'?api(scope+'/audit?offset='+(state.auditOffset||0)+'&limit=10'):null,
+        ['requests','child'].includes(view)?api(scope+'/tasks'):null
       ]);
       if(!current())return;
-      const next={policy:p.policy,policyStats:p.stats,version:p.version,devices,today,week,audit,childAccount};
+      const next={policy:p.policy,policyStats:p.stats,preferences:p.preferences||{eye_break_enabled:false,pause_until:0},version:p.version,devices,today,week,audit,childAccount,webCatalog,month,auditFull,auditOffset:state.auditOffset||0,reportPeriod:state.reportPeriod||'daily',tasks};
       if(['requests','quick-control'].includes(view)) {
         try{next.commands=await api(scope+'/commands');}catch{next.commandsError=true;}
       }
@@ -1068,6 +1172,7 @@
       if(selectedQuick&&[...($('#quick-device')?.options||[])].some(option=>option.value===selectedQuick))$('#quick-device').value=selectedQuick;
       if(draftAdd){
         if($('#quick-add-minutes')&&draftAdd.minutes!=null){$('#quick-add-minutes').value=draftAdd.minutes;syncAddTimePreset(draftAdd.minutes);}
+        if($('#quick-add-target')&&draftAdd.target!=null)$('#quick-add-target').value=draftAdd.target;
         if($('#quick-add-reason')&&draftAdd.reason!=null)$('#quick-add-reason').value=draftAdd.reason;
       }
       if(draftRequests){
@@ -1143,20 +1248,41 @@
   }
 
   function showPairingCode(result, started) {
-    const code = result.code.slice(0,4)+'-'+result.code.slice(4);
+    const code = String(result.code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     const childScope = document.body.dataset.child;
     const knownIds = new Set((state.devices || []).map(d => d.id));
     const share = result.available_share;
+    const carryover = Number(result.carryover_sec || 0);
     const noShare = share && !share.weekday_sec && !share.weekend_sec;
     $('#modal-content').innerHTML = `<h2 id="modal-title">Mã ghép đôi 8 ký tự</h2>
       <div class="pairing-code-box"><div class="enroll-code" id="pairing-code">${esc(code)}</div>
-      <p id="pairing-countdown"></p><button type="button" data-action="enroll" hidden>Tạo mã mới</button></div>
-      <p class="caption pairing-code-help">Chọn tệp kết nối và nhập mã này trong bộ cài trên máy của con.</p>
-      ${share ? `<p>Phần giờ còn để cấp cho lần ghép này: ${minutes(share.weekday_sec)} ngày thường, ${minutes(share.weekend_sec)} cuối tuần.
-        ${noShare ? 'Máy mới sẽ khóa khi con đăng nhập nếu chưa được cấp giờ. Nếu đang cài lại trên cùng máy, hãy kiểm tra phần giờ mà lần ghép trước còn giữ.' : ''}</p>` : ''}
+      <p id="pairing-countdown"></p>
+      <div class="pairing-actions"><button type="button" id="copy-pairing-code">Sao chép mã</button><button type="button" data-action="enroll" hidden>Tạo mã mới</button></div></div>
+      <p class="caption pairing-code-help">Chọn tệp kết nối và nhập đủ 8 ký tự liền nhau này trong bộ cài KidSafe trên máy của con.</p>
+      ${carryover > 0 ? `<p class="pairing-carryover">Hôm nay máy mới sẽ tự động tiếp tục dùng <strong>${minutes(carryover)}</strong> còn lại của hồ sơ.</p>` : ''}
+      ${share ? `<p>Phần giờ mặc định từ ngày tới: ${minutes(share.weekday_sec)} ngày thường, ${minutes(share.weekend_sec)} cuối tuần.
+        ${noShare && !carryover ? 'Máy mới sẽ khóa khi con đăng nhập nếu chưa được cấp giờ. Nếu đang cài lại trên cùng máy, hãy kiểm tra phần giờ mà lần ghép trước còn giữ.' : ''}</p>` : ''}
       <button type="button" data-action="pairing-profile">Tải tệp kết nối</button>
       <p id="pairing-file-message" role="alert"></p>`;
-    const dialog = $('#modal'), timerLabel = $('#pairing-countdown'), codeLabel = $('#pairing-code');
+    const dialog = $('#modal'), timerLabel = $('#pairing-countdown'), codeLabel = $('#pairing-code'), copyBtn = $('#copy-pairing-code');
+    copyBtn?.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(code);
+        } else {
+          const tmp = document.createElement('textarea');
+          tmp.value = code;
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          tmp.remove();
+        }
+        copyBtn.textContent = 'Đã sao chép';
+        setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Sao chép mã'; }, 2000);
+      } catch {
+        notice('Không thể tự động sao chép, hãy chọn và chép mã: ' + code);
+      }
+    });
     const deadline = started + result.expires_in*1000;
     let checking = false;
     const stopAll = () => { clearInterval(interval); clearInterval(poll); };
@@ -1169,7 +1295,9 @@
         stopAll();
         codeLabel.textContent = '';
         codeLabel.hidden = true;
-        timerLabel.nextElementSibling.hidden = false;
+        if (copyBtn) copyBtn.hidden = true;
+        const renewBtn = dialog.querySelector('[data-action="enroll"]');
+        if (renewBtn) renewBtn.hidden = false;
       }
     };
     const poll = setInterval(async () => {
@@ -1219,8 +1347,40 @@
     accountMenu(false,true);
     if(!document.body.dataset.child){notice('Hãy chọn hồ sơ của con trước.');return;}
     const name=$('#child-select option:checked')?.textContent||'hồ sơ đang chọn';
-    modal('Xóa hồ sơ và dữ liệu của con',`<form id="delete-child-confirm"><p>Hồ sơ <strong>${esc(name)}</strong> và dữ liệu đã lưu trên máy chủ sẽ bị xóa. Các máy của con cần kết nối để nhận lệnh xóa dữ liệu cục bộ.</p><p>Việc này không thể hoàn tác.</p><div class="dialog-actions"><button type="button" data-action="cancel-delete">Hủy</button><button type="submit" class="danger primary">Xóa toàn bộ dữ liệu của con</button></div></form>`);
+    modal('Xóa hồ sơ và dữ liệu của con',`<form id="delete-child-confirm"><p>Hồ sơ <strong>${esc(name)}</strong> và toàn bộ dữ liệu đã lưu trên máy chủ sẽ bị xóa. Các máy của con cần kết nối để nhận lệnh xóa dữ liệu cục bộ.</p><p>Việc này không thể hoàn tác.</p><div class="dialog-actions"><button type="button" data-action="cancel-delete">Hủy</button><button type="submit" class="danger primary">Xóa toàn bộ dữ liệu của con</button></div></form>`);
     $('#modal [data-action="cancel-delete"]').focus();
+  }
+  function confirmRevokeDevice(deviceId, deviceName) {
+    modal('Thu hồi quyền kết nối thiết bị', `<form id="revoke-device-form" data-device-id="${esc(deviceId)}"><p>Bạn sắp thu hồi máy <strong>${esc(deviceName)}</strong>.</p><p>Thiết bị sẽ bị ngắt kết nối và nhận lệnh xóa dữ liệu cục bộ KidSafe. Nếu máy đang offline, lệnh sẽ chạy khi kết nối lại. Phần giờ đã chia cho máy này được giữ lại cho đến khi máy xác nhận xóa.</p><div class="dialog-actions"><button type="button" data-action="close-modal">Hủy</button><button type="submit" class="danger primary">Thu hồi thiết bị</button></div></form>`);
+    $('#modal [data-action="close-modal"]').focus();
+  }
+  function confirmPurgeDevice(deviceId, deviceName) {
+    modal('Xóa thiết bị khỏi danh sách', `<form id="purge-device-form" data-device-id="${esc(deviceId)}"><p>Bạn sắp xóa vĩnh viễn bản ghi của máy <strong>${esc(deviceName)}</strong> và lịch sử của máy đó trên máy chủ.</p><p>Thao tác này không thể hoàn tác.</p><div class="dialog-actions"><button type="button" data-action="close-modal">Hủy</button><button type="submit" class="danger primary">Xóa khỏi danh sách</button></div></form>`);
+    $('#modal [data-action="close-modal"]').focus();
+  }
+  async function showAccountSecurity() {
+    accountMenu(false, true);
+    modal('Bảo mật tài khoản & Xác thực 2 bước', '<p role="status">Đang tải thông tin tài khoản…</p>');
+    try {
+      const me = await api('auth/me');
+      if (!$('#modal')?.open) return;
+      const totpSection = me.totp_enabled
+        ? `<div class="security-section"><h3>Xác thực 2 bước (TOTP): <span class="state online">Đang bật</span></h3>
+            <p class="caption">Tài khoản yêu cầu mã 6 chữ số từ ứng dụng Authenticator khi đăng nhập.</p>
+            <form id="totp-disable-form"><label>Mật khẩu hiện tại<input name="password" type="password" required autocomplete="current-password"></label><label>Mã 6 chữ số hiện tại<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label><div class="actions"><button type="submit" class="danger">Tắt xác thực 2 bước</button></div></form></div>`
+        : `<div class="security-section"><h3>Xác thực 2 bước (TOTP): <span class="state">Đang tắt</span></h3>
+            <p class="caption">Bật xác thực 2 bước bằng Google Authenticator hoặc Microsoft Authenticator để bảo vệ tài khoản phụ huynh.</p>
+            <div id="totp-setup-area"><button type="button" class="soft-button" data-action="totp-setup">Thiết lập mã QR xác thực 2 bước</button></div></div>`;
+      $('#modal-content').innerHTML = `<h2 id="modal-title">Bảo mật tài khoản (${esc(me.username)})</h2>
+        <form id="change-password-form"><h3>Đổi mật khẩu phụ huynh</h3>
+          <label>Mật khẩu hiện tại<input name="current_password" type="password" required autocomplete="current-password"></label>
+          <label>Mật khẩu mới (ít nhất 10 ký tự)<input name="new_password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password"></label>
+          <label>Nhập lại mật khẩu mới<input name="confirm_password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password"></label>
+          <div class="actions"><button type="submit" class="primary">Lưu mật khẩu mới</button></div>
+        </form>${totpSection}`;
+    } catch (error) {
+      if ($('#modal')?.open) $('#modal-content').innerHTML = `<h2 id="modal-title">Bảo mật tài khoản</h2><p class="form-error">${esc(error.message)}</p>`;
+    }
   }
   async function deleteChild() {
     const id=document.body.dataset.child;
@@ -1235,7 +1395,7 @@
     if($('#child-select'))$('#child-select').value='';
     if($('#freshness'))$('#freshness').textContent='Chưa chọn hồ sơ';
     document.querySelectorAll('#navigation a[href*="?child="]').forEach(link=>link.href=link.pathname);
-    document.querySelectorAll('#account-menu [data-action="show-audit"],#account-menu [data-action="delete-child"]').forEach(b=>b.disabled=true);
+    document.querySelectorAll('#account-menu [data-action="show-audit"],#account-menu [data-action="rename-child"],#account-menu [data-action="delete-child"]').forEach(b=>b.disabled=true);
     $('.child-preview')?.setAttribute('href','/child');
     $('#screen').innerHTML=panel('Đã xóa hồ sơ và dữ liệu trên máy chủ',`<p>${result.pending_devices.length
       ? `Còn ${result.pending_devices.length} máy chờ xác nhận xóa dữ liệu cục bộ.`
@@ -1251,12 +1411,14 @@
     if(!device)throw Error('Hãy chọn một máy chưa bị thu hồi.');
     const quickCard=button.closest('.quick-add-card');
     let extraMinutes;
+    let targetKind=button.dataset.target||'normal';
     let reason=(button.closest('.row')?.querySelector('[data-decision-reason]')?.value||'').trim();
     if(type==='add_time'&&quickCard){
       const raw=quickCard.querySelector('#quick-add-minutes')?.value||'';
       const parsed=Number(raw);
       if(!Number.isInteger(parsed)||parsed<1||parsed>1440)throw Error('Nhập số phút cộng thêm hợp lệ (từ 1 đến 1440 phút).');
       extraMinutes=parsed;
+      targetKind=quickCard.querySelector('#quick-add-target')?.value||'normal';
       reason=(quickCard.querySelector('#quick-add-reason')?.value||'').trim();
     }
     button.disabled=true;
@@ -1267,9 +1429,9 @@
       await load();
       return;
     }
-    const payload={device_id:deviceId,type,...(extraMinutes!==undefined?{minutes:extraMinutes}:{}),...(reason?{reason}:{})};
+    const payload={device_id:deviceId,type,...(extraMinutes!==undefined?{minutes:extraMinutes}:{}),...(type==='add_time'&&targetKind==='entertainment'?{target:'entertainment'}:{}),...(reason?{reason}:{})};
     const command=await api(base()+'/commands','POST',payload,{'Idempotency-Key':key.slice(0,128)});
-    notice('Đã gửi '+commandTitle(type,command.payload?.seconds).toLowerCase()+' đến '+device.name+'. Đang chờ thiết bị xác nhận.');
+    notice('Đã gửi '+commandTitle(type,command.payload?.seconds,command.payload?.target).toLowerCase()+' đến '+device.name+'. Đang chờ thiết bị xác nhận.');
     await load();
     if($('#quick-device')){$('#quick-device').value=deviceId;quickTargetStatus();}
   }
@@ -1295,6 +1457,16 @@
   document.addEventListener('submit',async event=>{const form=event.target;if(!form.id||form.method==='dialog')return;event.preventDefault();
     if(form.id==='schedule-range-form'){applyScheduleRange(form,event.submitter?.value!=='block');return;}
     if(form.id==='web-domain-form'){await submitWebDomain(form);return;}
+    if(form.id==='task-create-form'){
+      const button=form.querySelector('button[type=submit]'); if(button)button.disabled=true;
+      try {
+        const f=new FormData(form);
+        await api(base()+'/tasks','POST',{title:String(f.get('title')||'').trim(),note:String(f.get('note')||'').trim(),reward_minutes:Number(f.get('reward_minutes'))});
+        notice('Đã giao nhiệm vụ mới cho con.');
+        await load();
+      } catch(error){ notice(error.message,true); } finally { if(button)button.disabled=false; }
+      return;
+    }
     if(form.dataset.groupForm){
       const key=form.dataset.groupForm;
       try {
@@ -1329,12 +1501,77 @@
     }case 'child-request-form':{
       if(document.body.dataset.preview==='true'||!(state.today.entertainment_today?.devices_count>0))return;
       const requested=Number(f.get('minutes'));
-      await api(base()+'/requests','POST',{minutes:requested},{'Idempotency-Key':form.dataset.requestKey+'-'+requested});
+      const kind=f.get('kind')==='entertainment_time'?'entertainment_time':'more_time';
+      await api(base()+'/requests','POST',{minutes:requested,kind},{'Idempotency-Key':form.dataset.requestKey+'-'+kind+'-'+requested});
       $('#modal').close();
-      notice('Đã gửi lời xin thêm '+requested+' phút cho bố mẹ.');
+      notice('Đã gửi lời xin thêm '+requested+' phút '+(kind==='entertainment_time'?'chơi giải trí ':'dùng máy ')+'cho bố mẹ.');
       break;
-    }case 'delete-child-confirm':await deleteChild();break;case 'allocation-form':await api(base()+'/allocation','PUT',{device_id:f.get('device'),weekday_sec:Number(f.get('weekday'))*60,weekend_sec:Number(f.get('weekend'))*60});$('#modal').close();notice('Đã gửi thay đổi phần chia. Phần giảm cần máy xác nhận; xem trạng thái lệnh trước khi cấp lại.');await load();break;}}catch(error){notice(error.message,true);if($('#modal')?.open){let note=$('#modal-content .form-error');if(!note){note=document.createElement('p');note.className='form-error';note.setAttribute('role','alert');$('#modal-content').append(note);}note.textContent=error.message;}}finally{if(form.id==='quota-form'){delete form.dataset.saving;if(form.isConnected)validateTimeSettings();}else if(button)button.disabled=false;}});
-  document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.webSwitch||button.dataset.webRemove){await webAction(button);return;}if(button.dataset.groupAction||button.dataset.removeApp!==undefined){await groupAction(button);return;}try{if(button.hasAttribute('data-day')){const day=Number(button.dataset.day),slot=Number(button.dataset.slot);const row=state.scheduleDraft[day];row[slot]=!row[slot];button.setAttribute('aria-pressed',String(row[slot]));validateTimeSettings();return;}if(button.dataset.presetMinutes){const input=$('#quick-add-minutes');if(input){input.value=button.dataset.presetMinutes;syncAddTimePreset(input.value);}return;}if(button.dataset.command||button.dataset.quickCommand){await sendCommand(button);return;}if(button.dataset.revoke){if(!confirm('Thu hồi máy này và gửi lệnh xóa dữ liệu? Máy offline sẽ xử lý khi kết nối lại.'))return;await api(base()+'/devices/'+button.dataset.revoke,'DELETE');notice('Đã thu hồi quyền thu thập. Đang chờ máy xác nhận xóa.');await load();return;}if(button.dataset.purgeDevice){const targetName=button.dataset.deviceName||'thiết bị này';if(!confirm(`Xóa "${targetName}" và lịch sử của thiết bị này khỏi danh sách?`))return;await api(base()+'/devices/'+button.dataset.purgeDevice+'/purge','DELETE');notice('Đã xóa thiết bị đã thu hồi khỏi danh sách.');await load();return;}switch(button.dataset.action){case 'account-menu':accountMenu($('#account-menu').hidden);break;case 'show-audit':await showAudit();break;case 'privacy':{const child=document.body.dataset.child;location.href='/app/privacy'+(child?'?child='+encodeURIComponent(child):'');break;}case 'cancel-delete':case 'close-modal':$('#modal').close();break;case 'menu':sidebarOpen(!$('#navigation').classList.contains('open'));break;case 'close-menu':sidebarOpen(false);break;case 'logout':await api('auth/logout','POST',{});sessionStorage.removeItem('ks-csrf');location.href='/login';break;case 'refresh':await load();break;case 'add-child':modal('Thêm hồ sơ của con','<form id="new-child"><label>Tên gọi của con<input name="name" required maxlength="80" autocomplete="off"></label><button class="primary">Thêm hồ sơ</button></form>');break;case 'enroll':modal('Ghép máy của con','<form id="enroll-form"><p>Agent hiển thị biểu tượng và áp dụng lịch, hạn mức, danh sách chặn. Trẻ được biết và xem dữ liệu liên quan.</p><label class="check"><input type="checkbox" name="consent" required>Tôi là phụ huynh và đồng ý ghép thiết bị này.</label><button class="primary">Tạo mã 10 phút</button></form>');break;case 'pairing-profile':await downloadPairingProfile(button);break;case 'child-account':childAccountDialog();break;case 'allocation':modal('Đổi phần chia offline',`<form id="allocation-form"><label>Máy<select name="device">${deviceOptions()}</select></label><label>Ngày thường · phút<input name="weekday" type="number" min="0" max="1440" required></label><label>Cuối tuần · phút<input name="weekend" type="number" min="0" max="1440" required></label><p class="caption">Phần giảm cần xác nhận của máy và có hiệu lực từ ngày tiếp theo.</p><button class="primary">Gửi thay đổi</button></form>`);break;case 'schedule-all':case 'schedule-none':{
+    }case 'delete-child-confirm':await deleteChild();break;
+    case 'rename-child-form':{
+      const renamed=await api(base(),'PATCH',{name:String(f.get('name')||'').trim()});
+      const opt=$('#child-select option[value="'+CSS.escape(renamed.id)+'"]');
+      if(opt)opt.textContent=renamed.name;
+      $('#modal').close();
+      notice('Đã đổi tên hồ sơ thành '+renamed.name+'.');
+      await load();
+      break;
+    }
+    case 'revoke-device-form':{
+      await api(base()+'/devices/'+form.dataset.deviceId,'DELETE');
+      $('#modal').close();
+      notice('Đã thu hồi quyền kết nối. Đang chờ máy xác nhận xóa dữ liệu.');
+      await load();
+      break;
+    }
+    case 'purge-device-form':{
+      await api(base()+'/devices/'+form.dataset.deviceId+'/purge','DELETE');
+      $('#modal').close();
+      notice('Đã xóa thiết bị đã thu hồi khỏi danh sách.');
+      await load();
+      break;
+    }
+    case 'change-password-form':{
+      if(f.get('new_password')!==f.get('confirm_password'))throw Error('Hai mật khẩu mới chưa khớp.');
+      await api('auth/password','POST',{current_password:f.get('current_password'),new_password:f.get('new_password'),confirm_password:f.get('confirm_password')});
+      form.reset();
+      notice('Đã đổi mật khẩu phụ huynh và đăng xuất các phiên khác.');
+      $('#modal').close();
+      break;
+    }
+    case 'totp-enable-form':{
+      await api('auth/totp/enable','POST',{code:String(f.get('code')||'').trim()});
+      notice('Đã bật xác thực 2 bước (TOTP).');
+      await showAccountSecurity();
+      break;
+    }
+    case 'totp-disable-form':{
+      await api('auth/totp/disable','POST',{password:f.get('password'),code:String(f.get('code')||'').trim()});
+      notice('Đã tắt xác thực 2 bước (TOTP).');
+      await showAccountSecurity();
+      break;
+    }
+    case 'allocation-form':await api(base()+'/allocation','PUT',{device_id:f.get('device'),weekday_sec:Number(f.get('weekday'))*60,weekend_sec:Number(f.get('weekend'))*60});$('#modal').close();notice('Đã gửi thay đổi phần chia. Phần giảm cần máy xác nhận; xem trạng thái lệnh trước khi cấp lại.');await load();break;}}catch(error){notice(error.message,true);if($('#modal')?.open){let note=$('#modal-content .form-error');if(!note){note=document.createElement('p');note.className='form-error';note.setAttribute('role','alert');$('#modal-content').append(note);}note.textContent=error.message;}}finally{if(form.id==='quota-form'){delete form.dataset.saving;if(form.isConnected)validateTimeSettings();}else if(button)button.disabled=false;}});
+  document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.webSwitch||button.dataset.webRemove){await webAction(button);return;}if(button.dataset.groupAction||button.dataset.removeApp!==undefined){await groupAction(button);return;}try{if(button.hasAttribute('data-day')){const day=Number(button.dataset.day),slot=Number(button.dataset.slot);const row=state.scheduleDraft[day];row[slot]=!row[slot];button.setAttribute('aria-pressed',String(row[slot]));validateTimeSettings();return;}if(button.dataset.presetMinutes){const input=$('#quick-add-minutes');if(input){input.value=button.dataset.presetMinutes;syncAddTimePreset(input.value);}return;}if(button.dataset.command||button.dataset.quickCommand){await sendCommand(button);return;}
+    if(button.dataset.reportPeriod){state.reportPeriod=button.dataset.reportPeriod;$('#screen').innerHTML=reportsView();return;}
+    if(button.dataset.auditPage){
+      const nextOffset=Math.max(0,(state.auditOffset||0)+(button.dataset.auditPage==='next'?10:-10));
+      state.auditOffset=nextOffset;
+      state.auditFull=await api(base()+'/audit?offset='+nextOffset+'&limit=10');
+      if($('#audit-detail-panel'))$('#audit-detail-panel').innerHTML=auditDetailTable();
+      return;
+    }
+    if(button.dataset.taskComplete){
+      const res=await api(base()+'/tasks/'+button.dataset.taskComplete+'/complete','POST',{});
+      notice(res.duplicate?'Nhiệm vụ đã được thưởng trước đó.':'Đã đánh dấu hoàn thành và gửi lệnh thưởng +'+res.task.reward_minutes+' phút tới máy con.');
+      await load();return;
+    }
+    if(button.dataset.taskDelete){
+      await api(base()+'/tasks/'+button.dataset.taskDelete,'DELETE');
+      notice('Đã xóa nhiệm vụ.');await load();return;
+    }
+    if(button.dataset.revoke){const target=state.devices.find(d=>d.id===button.dataset.revoke);confirmRevokeDevice(button.dataset.revoke,target?.name||'thiết bị này');return;}
+    if(button.dataset.purgeDevice){confirmPurgeDevice(button.dataset.purgeDevice,button.dataset.deviceName||'thiết bị này');return;}
+    switch(button.dataset.action){case 'account-menu':accountMenu($('#account-menu').hidden);break;case 'show-audit':await showAudit();break;case 'account-security':await showAccountSecurity();break;case 'rename-child':{accountMenu(false,true);if(!document.body.dataset.child){notice('Hãy chọn hồ sơ của con trước.');return;}const currentName=$('#child-select option:checked')?.textContent||'';modal('Đổi tên hồ sơ của con',`<form id="rename-child-form"><label>Tên mới của con<input name="name" value="${esc(currentName)}" required maxlength="80" autocomplete="off"></label><div class="dialog-actions"><button type="button" data-action="close-modal">Hủy</button><button type="submit" class="primary">Lưu tên mới</button></div></form>`);break;}case 'totp-setup':{const setup=await api('auth/totp/setup','POST',{});const area=$('#totp-setup-area');if(area)area.innerHTML=`<div class="totp-qr-box"><img src="${setup.qr_data_uri}" width="156" height="156" alt="Mã QR thiết lập TOTP"><div><p class="caption">Quét mã QR bằng ứng dụng Authenticator hoặc nhập mã thủ công:</p><code class="totp-secret-code">${esc(setup.secret)}</code></div></div><form id="totp-enable-form"><label>Nhập mã 6 chữ số để kích hoạt<input name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="000000"></label><div class="actions"><button type="submit" class="primary">Xác nhận và bật 2FA</button></div></form>`;break;}case 'web-preset-6-11':{const updated=await api(base()+'/web/preset-6-11','POST',{});Object.assign(state.policy,{blocked_categories:updated.blocked_categories,blocked_domains:updated.blocked_domains,safesearch:updated.safesearch});state.version=updated.version;notice('Đã áp dụng bộ lọc mặc định cho trẻ 6–11 tuổi.');await load();break;}case 'toggle-eye-break':{const nextEnabled=button.getAttribute('aria-checked')!=='true';const res=await api(base()+'/eye-break','PUT',{enabled:nextEnabled});state.preferences.eye_break_enabled=res.eye_break_enabled;syncSwitch(button,res.eye_break_enabled);notice(res.eye_break_enabled?'Đã bật gợi ý nghỉ mắt 20-20-20 cho con.':'Đã tắt gợi ý nghỉ mắt 20-20-20.');break;}case 'start-pause':{const res=await api(base()+'/pause','POST',{});state.preferences.pause_until=res.pause_until;notice('Đã bật chế độ tạm nghỉ 2 giờ và ghi nhật ký.');await load();break;}case 'stop-pause':{await api(base()+'/pause','DELETE');state.preferences.pause_until=0;notice('Đã kết thúc chế độ tạm nghỉ.');await load();break;}case 'print-report':window.print();break;case 'eye-break-timer':{if(eyeBreakTimer){clearInterval(eyeBreakTimer);eyeBreakTimer=null;eyeBreakLeft=0;button.textContent='Nghỉ mắt 20 giây';break;}eyeBreakLeft=20;button.textContent='Đang nghỉ mắt: 20s';eyeBreakTimer=setInterval(()=>{eyeBreakLeft-=1;const btn=$('#eye-break-btn');if(eyeBreakLeft<=0||!btn){clearInterval(eyeBreakTimer);eyeBreakTimer=null;eyeBreakLeft=0;if(btn)btn.textContent='Xong rồi! Nghỉ mắt lại';return;}btn.textContent=`Đang nghỉ mắt: ${eyeBreakLeft}s`;},1000);break;}case 'privacy':{const child=document.body.dataset.child;location.href='/app/privacy'+(child?'?child='+encodeURIComponent(child):'');break;}case 'cancel-delete':case 'close-modal':$('#modal').close();break;case 'menu':sidebarOpen(!$('#navigation').classList.contains('open'));break;case 'close-menu':sidebarOpen(false);break;case 'logout':await api('auth/logout','POST',{});sessionStorage.removeItem('ks-csrf');location.href='/login';break;case 'refresh':await load();break;case 'add-child':modal('Thêm hồ sơ của con','<form id="new-child"><label>Tên gọi của con<input name="name" required maxlength="80" autocomplete="off"></label><button class="primary">Thêm hồ sơ</button></form>');break;case 'enroll':modal('Ghép máy của con','<form id="enroll-form"><p>Agent hiển thị biểu tượng và áp dụng lịch, hạn mức, danh sách chặn. Trẻ được biết và xem dữ liệu liên quan.</p><label class="check"><input type="checkbox" name="consent" required>Tôi là phụ huynh và đồng ý ghép thiết bị này.</label><button class="primary">Tạo mã 10 phút</button></form>');break;case 'pairing-profile':await downloadPairingProfile(button);break;case 'child-account':childAccountDialog();break;case 'allocation':modal('Đổi phần chia offline',`<form id="allocation-form"><label>Máy<select name="device">${deviceOptions()}</select></label><label>Ngày thường · phút<input name="weekday" type="number" min="0" max="1440" required></label><label>Cuối tuần · phút<input name="weekend" type="number" min="0" max="1440" required></label><p class="caption">Phần giảm cần xác nhận của máy và có hiệu lực từ ngày tiếp theo.</p><button class="primary">Gửi thay đổi</button></form>`);break;case 'schedule-all':case 'schedule-none':{
         const allowed=button.dataset.action==='schedule-all';
         state.scheduleDraft.forEach(row=>row.fill(allowed));
         document.querySelectorAll('#schedule button').forEach(slot=>slot.setAttribute('aria-pressed',String(allowed)));
@@ -1356,7 +1593,20 @@
     if(event.target.form?.id==='quota-form')validateTimeSettings();
     if(event.target.id==='web-domain')domainError(event.target);
     if(event.target.id==='quick-add-minutes')syncAddTimePreset(event.target.value);
+    if(event.target.id==='web-catalog-search'||event.target.id==='web-catalog-cat')refreshWebCatalog();
   });
+  let catalogSearchTimer = null;
+  function refreshWebCatalog() {
+    clearTimeout(catalogSearchTimer);
+    catalogSearchTimer = setTimeout(async () => {
+      const q = $('#web-catalog-search')?.value || '';
+      const category = $('#web-catalog-cat')?.value || '';
+      try {
+        const res = await api(`web/catalog?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&limit=60`);
+        if ($('#web-catalog-list')) $('#web-catalog-list').innerHTML = webCatalogRows(res.items || []);
+      } catch {}
+    }, 150);
+  }
   document.addEventListener('change',event=>{
     const input=event.target, form=input.form;
     if(input.matches('[data-decision-preset]')&&input.value){
@@ -1373,6 +1623,7 @@
       if(input.name==='window')form.querySelector('.group-window').hidden=input.value!=='own';
       if(input.name==='exe_file')hashGroupApp(input);
     }
+    if(input.id==='web-catalog-cat')refreshWebCatalog();
     if(event.target.id==='quick-device')quickTargetStatus();if(event.target.id==='child-select'&&event.target.value)location.href='/app/'+document.body.dataset.view+'?child='+encodeURIComponent(event.target.value);});
   document.addEventListener('DOMContentLoaded',load);
   document.addEventListener('htmx:beforeSwap',event=>{if(event.detail?.target===document.body)sidebarOpen(false,false);});

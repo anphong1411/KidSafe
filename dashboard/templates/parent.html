@@ -58,6 +58,8 @@
         <div id="account-menu" class="account-menu" role="menu" aria-label="Cài đặt tài khoản" hidden>
           <button type="button" role="menuitem" data-action="show-audit" {% if not child %}disabled{% endif %}>{{ icon('reports') }}<span>Hoạt động &amp; Thay đổi</span></button>
           <button type="button" role="menuitem" data-action="privacy">{{ icon('gear') }}<span>Minh bạch &amp; dữ liệu</span></button>
+          <button type="button" role="menuitem" data-action="rename-child" {% if not child %}disabled{% endif %}>{{ icon('gear') }}<span>Đổi tên hồ sơ con</span></button>
+          <button type="button" role="menuitem" data-action="account-security">{{ icon('quick-control') }}<span>Bảo mật tài khoản &amp; 2FA</span></button>
           <button type="button" role="menuitem" data-action="delete-child" class="danger" {% if not child %}disabled{% endif %}>{{ icon('trash') }}<span>Xóa hồ sơ &amp; dữ liệu của con</span></button>
           <button type="button" role="menuitem" data-action="logout">{{ icon('logout') }}<span>Đăng xuất</span></button>
         </div>

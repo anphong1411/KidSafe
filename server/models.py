@@ -17,6 +17,9 @@ class Account(Base):
     child_id: Mapped[str | None] = mapped_column(String, nullable=True)
     failures: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[int] = mapped_column(Integer, default=0)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_secret_enc: Mapped[str] = mapped_column(Text, default="")
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Child(Base):
@@ -27,6 +30,10 @@ class Child(Base):
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     policy: Mapped[str] = mapped_column(Text)
     version: Mapped[int] = mapped_column(Integer, default=1)
+    eye_break_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    pause_until: Mapped[int] = mapped_column(Integer, default=0)
+    carryover_day: Mapped[str] = mapped_column(String, default="")
+    carryover_sec: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Session(Base):
@@ -147,3 +154,17 @@ class Transfer(Base):
     weekend_sec: Mapped[int] = mapped_column(Integer)
     effective_date: Mapped[str] = mapped_column(String)
     applied: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ChildTask(Base):
+    """Parent-assigned task with time reward upon completion."""
+    __tablename__ = "child_tasks"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    child_id: Mapped[str] = mapped_column(ForeignKey("children.id"), index=True)
+    title_enc: Mapped[str] = mapped_column(Text)
+    note_enc: Mapped[str] = mapped_column(Text, default="")
+    reward_minutes: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    created_at: Mapped[str] = mapped_column(String)
+    completed_at: Mapped[str] = mapped_column(String, default="")
+    command_id: Mapped[str | None] = mapped_column(String, nullable=True)

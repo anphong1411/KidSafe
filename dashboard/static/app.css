@@ -487,9 +487,11 @@ button.danger.primary:hover { background:#802d2d; }
 }
 
 .pairing-code-box { padding:18px; border:1px solid #cbd4c4; border-radius:14px; background:#edf0e6; text-align:center; }
-.pairing-code-box .enroll-code { padding:0; font-size:clamp(24px,7vw,36px); letter-spacing:.1em; font-weight:650; white-space:nowrap; }
+.pairing-code-box .enroll-code { padding:0; font-size:clamp(24px,7vw,36px); letter-spacing:.16em; font-weight:650; white-space:nowrap; }
 #pairing-countdown { margin:4px 0 0; color:#495b47; font-size:14px; }
-.pairing-code-box button { margin-top:10px; }
+.pairing-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+.pairing-code-box button { margin-top:0; }
+.pairing-carryover { padding:10px 12px; border-radius:10px; background:#e7f2eb; color:#1f4f3c; border:1px solid #bfd8c9; }
 .pairing-code-help { margin:12px 0 0; }
 .pairing-empty select { display:block; width:min(100%,340px); margin-bottom:12px; color:var(--muted); background:#f3efe7; opacity:.8; }
 .report-layout>section:first-child>.panel-heading { align-items:center; flex-wrap:wrap; gap:10px 16px; }
@@ -590,3 +592,14 @@ body.sidebar-open { overflow:hidden; }
   .sidebar.open { top:0; height:100dvh; z-index:21; }
   .sidebar-close { display:grid; place-items:center; align-self:flex-end; width:44px; height:44px; padding:0; border:0; font-size:28px; line-height:1; }
 }
+.child-history-list, .child-task-list { display:grid; gap:10px; }
+.child-history-item, .child-task-item {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 16px;
+  padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:#fffdf8;
+}
+.child-history-item p, .child-task-item p { margin:4px 0 0; font-size:14px; color:var(--muted); }
+.child-eye-card { background:#edf5fb; border-color:#cde0ee; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; }
+.child-eye-card p { margin:4px 0 0; color:#375569; font-size:15px; }
+.child-badge { display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; font-size:13px; font-weight:650; background:#e2f3e7; color:#245946; }
+.child-badge.declined { background:#f8e8e3; color:#8d302c; }
+.child-badge.pending { background:#fcf0d6; color:#744d15; }

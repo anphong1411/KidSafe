@@ -3,6 +3,9 @@ import hashlib
 import hmac
 import json
 import secrets
+import struct
+import time
+from urllib.parse import quote
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -35,6 +38,40 @@ def password_verify(password: str, encoded: str) -> bool:
 
 def canonical(payload: dict) -> bytes:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def totp_secret() -> str:
+    """Return a 160-bit Base32 TOTP secret without padding."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def totp_at(secret_b32: str, step: int, digits: int = 6) -> str:
+    """Compute an RFC 6238 HMAC-SHA1 OTP for a 30-second counter step."""
+    padded = secret_b32.upper() + "=" * (-len(secret_b32) % 8)
+    key = base64.b32decode(padded, casefold=True)
+    digest_bytes = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest_bytes[-1] & 0x0F
+    code_int = (struct.unpack(">I", digest_bytes[offset:offset + 4])[0] & 0x7FFFFFFF) % (10 ** digits)
+    return f"{code_int:0{digits}d}"
+
+
+def totp_verify(secret_b32: str, code: str, *, now_ts: int | None = None, last_step: int = 0, window: int = 1) -> int | None:
+    """Verify a 6-digit TOTP code with +-1 step drift and replay rejection."""
+    if not code or len(code) != 6 or not code.isdigit():
+        return None
+    current_step = int((time.time() if now_ts is None else now_ts) // 30)
+    for step in range(current_step - window, current_step + window + 1):
+        if step <= last_step:
+            continue
+        if hmac.compare_digest(totp_at(secret_b32, step), code):
+            return step
+    return None
+
+
+def totp_uri(secret_b32: str, username: str, issuer: str = "KidSafe") -> str:
+    """Build a standard otpauth:// URI for authenticator apps."""
+    label = quote(f"{issuer}:{username}")
+    return f"otpauth://totp/{label}?secret={secret_b32}&issuer={quote(issuer)}&algorithm=SHA1&digits=6&period=30"
 
 
 class Crypto:

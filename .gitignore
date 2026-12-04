@@ -16,6 +16,8 @@ __pycache__/
 node_modules/
 Thumbs.db
 .DS_Store
+.vscode/
+.idea/
 ~$*.docx
 .env
 /.taste-skill/

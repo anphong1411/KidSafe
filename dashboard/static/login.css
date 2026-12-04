@@ -84,6 +84,8 @@
   line-height: 1.5;
 }
 .login-form button.primary span { font-size: 20px; line-height: 1; }
+.login-form button.auth-back { border-radius: 999px; justify-content: center; font-size: 14px; }
+#totp-code { letter-spacing: .28em; text-align: center; font-size: 22px; font-weight: 700; font-family: Consolas, monospace; }
 .login-form #notice:empty { display: none; }
 .login-form #notice:not(:empty) { margin: 20px 0 0; font-size: 14px; line-height: 1.5; }
 

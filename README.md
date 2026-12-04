@@ -1,28 +1,28 @@
 # KidSafe — Hướng dẫn cài đặt và sử dụng
 
-KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý ứng dụng và website, duyệt yêu cầu xin thêm giờ và xem hoạt động của con. **Máy quản lý** chạy máy chủ KidSafe và bảng điều khiển web. **Máy của con** chạy ứng dụng KidSafe trong khay hệ thống Windows, cạnh đồng hồ.
+KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý ứng dụng và website, giao nhiệm vụ thưởng giờ, duyệt yêu cầu xin thêm giờ và xem hoạt động của con. **Máy quản lý** chạy máy chủ KidSafe và bảng điều khiển web. **Máy của con** chạy ứng dụng KidSafe trong khay hệ thống Windows, cạnh đồng hồ.
 
-## Chọn cách dùng
+> **Nguyên tắc minh bạch:** KidSafe không chạy ẩn — biểu tượng khay hệ thống luôn hiển thị trên máy của con để trẻ biết quy tắc đang áp dụng và tự xem thời gian còn lại, nhật ký thay đổi và xin thêm giờ.
 
-- **Chỉ mở web trên máy này.** Tải mã nguồn và chuẩn bị Python theo bước 1–2. Sau đó chạy lệnh bên dưới trong PowerShell. Khi máy chủ đã chạy, nhập chứng chỉ của hồ sơ local theo hướng dẫn bên dưới, mở trang tải và bấm **Đăng nhập**. Bạn có thể tạo hồ sơ, chỉnh quy tắc và xem giao diện trước khi có máy của con.
-- **Dùng với máy của con.** Chọn LAN ở bước 3A nếu có hai máy cùng mạng. Chọn Windows VM ở bước 3B nếu có một máy và VirtualBox. Tiếp tục bước 4–5 để ghép đôi.
+| Bạn có thiết bị nào? | Chọn cách kết nối ở bước 3 |
+| --- | --- |
+| Hai máy Windows cùng Wi-Fi hoặc mạng dây | **LAN (3A)**. Một máy chạy máy chủ, máy còn lại dành cho con. |
+| Một máy tính có VirtualBox | **Windows VM (3B)**. Máy chính chạy máy chủ, máy ảo đóng vai máy của con. |
 
-```powershell
-# PowerShell thứ nhất, dùng Python đã chọn ở bước 2
-.\Start-KidSafe.ps1 -Python $kidSafePython -RuntimeDirectory '.runtime\web' -Port 8446
-```
+## Tóm tắt các tính năng web
 
-```powershell
-# PowerShell thứ hai trong thư mục KidSafe, sau khi Uvicorn đã chạy
-Import-Certificate -FilePath '.runtime\web\tls\ca.crt' -CertStoreLocation 'Cert:\CurrentUser\Root'
-Start-Process 'https://localhost:8446/download'
-```
-
-Nếu cổng 8446 đã dùng bởi hồ sơ VM, mở trang tải của máy chủ đang chạy, hoặc chọn một cổng khác cho hồ sơ web và dùng URL launcher in ra. Đăng ký tài khoản phụ huynh trên web, hoặc đăng nhập demo bằng mật khẩu riêng của hồ sơ `.runtime\web\lab.json` theo cách đọc ở bước 4. Chỉ dùng máy chủ trong mạng tin cậy và ghép máy Windows của trẻ do bạn quản lý.
+- **Trang tải (`/download`)**: tải bộ cài Windows x64 và xem hướng dẫn 3 bước.
+- **Đăng ký / Đăng nhập (`/register`, `/login`)**: tài khoản phụ huynh (mật khẩu từ 10 ký tự, hỗ trợ bật xác thực 2 bước TOTP).
+- **Bảng điều khiển phụ huynh (`/app/overview`, `time`, `apps`, `web`, `requests`, `devices`, `quick-control`, `reports`, `privacy`)**:
+  - Đặt hạn mức ngày thường / cuối tuần / ngày lễ, lịch tuần 7×48 (bước 30 phút) và bật nhắc nghỉ mắt **20-20-20**.
+  - Phân 5 nhóm ứng dụng (đối chiếu tên + SHA-256 tính ngay trên trình duyệt), lọc 7 danh mục website + SafeSearch + **Áp dụng mặc định 6–11 tuổi** + tra cứu 235 tên miền mẫu.
+  - Duyệt/từ chối lời xin thêm giờ kèm lý do, giao **Nhiệm vụ & Thưởng giờ**, điều khiển nhanh (Khóa máy ngay, Mở khóa tạm thời, Cộng giờ, Tạm nghỉ 2 giờ).
+  - Xem biểu đồ **7 ngày & 4 tuần**, top ứng dụng/tên miền dùng nhiều và bị chặn, xuất **CSV** hoặc **In / Lưu PDF**, và xem **Nhật ký kiểm toán chi tiết** (ai, lúc nào, IP, giá trị cũ/mới).
+- **Trang minh bạch cho con (`/child`)**: hiển thị tiêu đề KidSafe, số phút còn lại, nhiệm vụ được giao, lịch sử xin giờ, gợi ý nghỉ mắt 20-20-20 và 10 thay đổi gần nhất.
 
 ## 1. Tải KidSafe trên máy quản lý
 
-1. Tải mã nguồn bằng **Code → Download ZIP**, rồi giải nén. [Kho mã nguồn KidSafe](https://github.com/anphong1411/KidSafe)
+1. Tải mã nguồn bằng **Code → Download ZIP**, rồi giải nén. Nếu dùng Git, chạy `git clone https://github.com/anphong1411/KidSafe.git`. [Kho mã nguồn KidSafe](https://github.com/anphong1411/KidSafe)
 2. Trong File Explorer, mở thư mục vừa giải nén hoặc vừa clone. Khi thấy tệp **Start-KidSafe.ps1**, bấm vào thanh địa chỉ, gõ `powershell` rồi nhấn **Enter**. Chạy các lệnh trên máy quản lý từ thư mục này.
 
 ## 2. Chọn một cách cài Python trên máy quản lý
@@ -96,13 +96,15 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
    Start-Process "https://${serverIp}:8444/download"
    ```
 
-### B. Một máy với Windows VM
+### B. Một máy với Windows VM (hoặc chạy thử web cục bộ)
 
-1. Trong VirtualBox, chọn máy ảo Windows x64 dành cho con. Trên máy đã chuẩn bị cho dự án, tên VM là **KidSafe-Child01**. Nếu chưa có VM, làm theo [phần tạo máy ảo Windows](docs/ONE_PC_SETUP.md#b-tải-và-tạo-windows-máy-ảo). Dùng **NAT** cho card mạng thứ nhất và bật **Cable Connected**. Với VM mới, khi VM đã tắt hẳn, chạy dòng sau trên máy chính để VM tới được máy chủ qua `10.0.2.2`. Thay tên nếu bạn đặt tên VM khác.
+1. Nếu dùng VirtualBox: chọn máy ảo Windows x64 dành cho con (mặc định trong hướng dẫn là **KidSafe-Child01**; xem [phần tạo máy ảo Windows](docs/ONE_PC_SETUP.md#b-tải-và-tạo-windows-máy-ảo)). Dùng **NAT** cho card mạng thứ nhất, bật **Cable Connected** và chạy dòng sau khi VM đã tắt hẳn để VM tới được máy chủ qua `10.0.2.2`:
 
    ```powershell
    & "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe" modifyvm 'KidSafe-Child01' --nat-localhostreachable1 on
    ```
+
+   *(Nếu chỉ muốn mở web phụ huynh để xem thử trên máy hiện tại, bạn có thể bỏ qua bước VirtualBox này và đi thẳng tới bước 2.)*
 
 2. Trên **máy chính**, dùng cửa sổ PowerShell đã chọn Python ở bước 2 để bật máy chủ. Nếu KidSafe đã chạy với cùng cấu hình này, dùng lại máy chủ đang chạy.
 
@@ -119,7 +121,7 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 
 ## 4. Đăng nhập phụ huynh và lấy bộ cài
 
-1. Trên **trang tải** đã mở ở bước 3, tải bộ cài Windows x64 rồi bấm **Đăng nhập** trên thanh menu. Bạn có thể chọn **Tạo tài khoản phụ huynh** để dùng tài khoản riêng, hoặc dùng **`parent@kidsafe.local`** để vào tài khoản demo. Mật khẩu demo được tạo riêng khi bật máy chủ lần đầu. Trong PowerShell ở thư mục dự án, chạy **một dòng** tương ứng với LAN hoặc VM.
+1. Trên **trang tải** đã mở ở bước 3, tải bộ cài Windows x64 rồi bấm **Đăng nhập** trên thanh menu. Bạn có thể chọn **Tạo tài khoản phụ huynh** để dùng tài khoản riêng, hoặc dùng **`parent@kidsafe.local`** để vào tài khoản demo. Mật khẩu demo được tạo riêng khi bật máy chủ lần đầu. Trong PowerShell ở thư mục dự án, chạy **một dòng** tương ứng với LAN hoặc VM:
 
    ```powershell
    # A. Hai máy trong LAN
@@ -136,13 +138,19 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 1. Trên **máy Windows của con** (hoặc **bên trong VM**), đăng nhập bằng tài khoản quản trị. Vào **Settings → Accounts → Other users**. Chuẩn bị một tài khoản cục bộ loại **Standard user** cho con. Nếu vừa tạo, đăng nhập tài khoản đó một lần, đăng xuất rồi quay lại tài khoản quản trị.
 2. Chạy **KidSafe-Setup-x64.exe**, chấp thuận quyền quản trị và chọn **KidSafe-ket-noi.kidsafe**. Chọn đúng tài khoản Windows của con và đúng card mạng đang dùng, thường là Wi-Fi/Ethernet trên máy thật hoặc Ethernet trong VM.
 3. Trên **web phụ huynh**, vào **Thiết bị & ghép đôi** của hồ sơ con, xác nhận đồng ý và tạo mã. Nhập **mã 8 ký tự** vào cửa sổ cài trên máy của con trong **10 phút**, rồi bấm **Cài và ghép đôi**.
-4. Khi cài xong, đăng xuất quản trị và đăng nhập bằng tài khoản Windows của con. Bấm biểu tượng **KidSafe** ở khay hệ thống để mở **Hôm nay của em**. Con có thể nhập số phút muốn xin thêm và viết lời nhắn cho ba mẹ. Phụ huynh mở **Yêu cầu từ con** trên web, chọn lý do nếu muốn rồi bấm **Đồng ý** hoặc **Không đồng ý**. Máy con báo khi nhận phản hồi. Con có thể mở **Lịch sử xin giờ** để xem lại. [Cách dùng ứng dụng của con](docs/CHILD_APP.md)
+4. Khi cài xong, đăng xuất quản trị và đăng nhập bằng tài khoản Windows của con. Bấm biểu tượng **KidSafe** ở khay hệ thống để mở **KidSafe · Hôm nay của em**. Con có thể nhập số phút muốn xin thêm và viết lời nhắn cho ba mẹ. Phụ huynh mở **Yêu cầu từ con** trên web, chọn lý do nếu muốn rồi bấm **Đồng ý** hoặc **Không đồng ý**. Máy con báo khi nhận phản hồi. Con có thể mở **Lịch sử xin giờ** để xem lại. [Cách dùng ứng dụng của con](docs/CHILD_APP.md)
 
-## 6. Dừng, mở lại và gỡ cài đặt
+## 6. Bảo mật tài khoản phụ huynh (2FA & Đổi mật khẩu)
+
+Trong menu tài khoản ở góc dưới thanh bên trái trên web phụ huynh, bấm biểu tượng bánh răng → **Bảo mật tài khoản & 2FA** để:
+- **Đổi mật khẩu phụ huynh** (tự động đăng xuất các phiên đăng nhập khác).
+- **Bật/tắt xác thực 2 bước (TOTP)** bằng mã QR với Google Authenticator hoặc Microsoft Authenticator.
+
+## 7. Dừng, mở lại và gỡ cài đặt
 
 - **Dừng máy chủ:** nhấn **Ctrl+C** trong cửa sổ PowerShell đang chạy server. Máy của con tiếp tục áp dụng lịch và phần giờ đã đồng bộ khi mất kết nối. Nếu dùng VM và đã dùng xong, tắt Windows bên trong VM bằng **Start → Power → Shut down**.
-- **Mở lại.** Chạy lại lệnh tương ứng với hồ sơ web, LAN hoặc VM đã dùng. Mở trang `/download`, rồi bấm **Đăng nhập**. Trên máy của con, đăng nhập tài khoản Windows đã ghép.
-- **Gỡ ứng dụng của con.** Khi thiết bị còn kết nối, vào **Thiết bị & ghép đôi**, chọn **Thu hồi** và chờ trạng thái máy xác nhận xóa dữ liệu. Sau đó đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ quy tắc mạng bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
+- **Mở lại:** mở PowerShell tại thư mục KidSafe. Chạy lại khối lệnh 3A (cho 2 máy) hoặc 3B (cho 1 máy) ở bước 3, sau đó mở trang `/download` rồi bấm **Đăng nhập**. Trên máy của con, đăng nhập tài khoản Windows đã ghép.
+- **Gỡ ứng dụng của con:** khi thiết bị còn online, thu hồi đúng thiết bị trên web phụ huynh. Sau đó đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ riêng quy tắc mạng đã tạo bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
 
 ## Khi gặp lỗi trong lúc cài
 
@@ -153,19 +161,6 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 | Bộ cài báo không kết nối được máy chủ | Giữ máy chủ đang chạy. Với LAN, kiểm IPv4, mạng Private và quy tắc cổng 8444. Với VM, kiểm NAT và đường về `10.0.2.2:8446`. Tải lại tệp kết nối từ dashboard của đúng máy chủ. |
 | Trang tải báo thiếu bộ cài Windows | Đặt `KidSafe-Setup-x64.exe` của bản phát hành vào thư mục `releases` trên máy chủ rồi tải lại trang. Nếu cần tự dựng bộ cài từ mã nguồn, xem [hướng dẫn đóng gói Windows](docs/WINDOWS_SETUP.md#tạo-lại-bộ-cài). |
 
-## Dùng bảng điều khiển
+## Bộ lọc website 1.2.0
 
-| Mục | Bạn có thể làm gì |
-| --- | --- |
-| **Thời gian & lịch** | Đặt hạn mức ngày thường, cuối tuần và quỹ giải trí. Chọn nhiều ngày và một khoảng giờ, hoặc sửa từng ô 30 phút. Bấm **Lưu lịch sử dụng** để gửi lịch lên máy chủ. |
-| **Ứng dụng** và **Lọc website** | Cấu hình nhóm ứng dụng, danh sách cho phép/chặn, danh mục website, tên miền riêng và SafeSearch. Bộ lọc nội dung không phù hợp và mua sắm cần agent tương thích với máy chủ. |
-| **Yêu cầu từ con** | Duyệt hoặc từ chối lời xin thêm giờ. Xem máy đã xác nhận hay còn chờ. |
-| **Thiết bị & ghép đôi** và **Điều khiển nhanh** | Tạo mã ghép, chia giờ cho từng máy, thu hồi thiết bị, khóa, mở khóa tạm thời hoặc cộng giờ. |
-| **Báo cáo** | Xem thời lượng, ứng dụng và tên miền đã đồng bộ, tải CSV tuần. |
-| **Cài đặt tài khoản → Minh bạch & dữ liệu** | Xem thay đổi, xóa hồ sơ và theo dõi các máy còn chờ xác nhận xóa. |
-
-## Mã nguồn và bản phát hành
-
-- Máy chủ và web chạy cùng nhau bằng FastAPI, SQLite và HTTPS. [Máy chủ](server/README.md) · [Giao diện web](dashboard/README.md)
-- Bộ cài Windows x64 và tệp SHA-256 nằm trong `releases/`. Giữ dữ liệu chạy, tệp kết nối và khóa trong thư mục riêng của máy bạn. [Ứng dụng Windows](agent/README.md)
-- GitHub Pages phục vụ trang tải tĩnh. Đăng nhập, cấu hình và ghép đôi dùng máy chủ KidSafe đang chạy. [Hướng dẫn GitHub Pages](docs/GITHUB_PAGES_DEPLOY.md)
+Trong **Lọc website**, phụ huynh có thể bật riêng **Mua sắm** và **Không phù hợp lứa tuổi (nội dung người lớn)**, bật **SafeSearch**, bấm **Áp dụng mặc định 6–11 tuổi** hoặc tra cứu nhanh 235 tên miền mẫu. Cần agent Windows 1.2.0 trở lên để lọc nội dung người lớn bằng Cloudflare Families. Hồ sơ mới bật lọc người lớn, tắt chặn mua sắm.

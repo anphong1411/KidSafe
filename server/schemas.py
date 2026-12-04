@@ -13,6 +13,27 @@ class Strict(BaseModel):
 class Login(Strict):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1, max_length=1024)
+    totp_code: str | None = Field(default=None, pattern=r"^\d{6}$")
+
+
+class TotpLoginInput(Strict):
+    challenge: str = Field(min_length=16, max_length=256)
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ChangePasswordInput(Strict):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=10, max_length=1024)
+    confirm_password: str = Field(min_length=10, max_length=1024)
+
+
+class TotpCodeInput(Strict):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class TotpDisableInput(Strict):
+    password: str = Field(min_length=1, max_length=1024)
+    code: str = Field(pattern=r"^\d{6}$")
 
 
 class Register(Strict):
@@ -29,6 +50,32 @@ class Register(Strict):
 
 class ChildInput(Strict):
     name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim_child_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class EyeBreakInput(Strict):
+    enabled: bool
+
+
+class TaskCreateInput(Strict):
+    title: str = Field(min_length=1, max_length=120)
+    note: str = Field(default="", max_length=240)
+    reward_minutes: int = Field(ge=1, le=120)
+
+    @field_validator("title", "note", mode="before")
+    @classmethod
+    def clean_task_text(cls, value):
+        if isinstance(value, str):
+            return " ".join(value.split())
+        return value
+
+
+class TaskCompleteInput(Strict):
+    device_id: str | None = None
 
 
 class ChildPasswordInput(Strict):
@@ -48,6 +95,7 @@ class AllocationInput(Strict):
 class MoreTimeRequest(Strict):
     device_id: str | None = None
     minutes: Literal[5, 10, 15] = 15
+    kind: Literal["more_time", "entertainment_time"] = "more_time"
 
 
 class AppRule(Strict):
@@ -316,11 +364,14 @@ class CommandInput(Strict):
     device_id: str
     type: Literal["lock", "unlock", "add_time", "normal"]
     minutes: int | None = Field(default=None, ge=1, le=1440)
+    target: Literal["normal", "entertainment"] = "normal"
 
     @model_validator(mode="after")
     def valid_minutes_for_type(self):
         if self.minutes is not None and self.type != "add_time":
             raise ValueError("Chỉ lệnh cộng thêm giờ mới nhận số phút tùy chọn.")
+        if self.target != "normal" and self.type != "add_time":
+            raise ValueError("Chỉ lệnh cộng thêm giờ mới chọn được loại quỹ giờ.")
         return self
 
 
@@ -329,3 +380,8 @@ class TransferInput(Strict):
     recipient_id: str
     weekday_sec: int = Field(ge=0, le=86400)
     weekend_sec: int = Field(ge=0, le=86400)
+
+
+class AckInput(Strict):
+    usage_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    quota_used_sec: int | None = Field(default=None, ge=0, le=86400)

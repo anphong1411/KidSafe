@@ -100,12 +100,12 @@ def run(config_path):
         req = Request(f"http://127.0.0.1:{config.get('ipc_port',17843)}" + path, data=data, headers={"Authorization": "Bearer " + config["ipc_token"], "Content-Type": "application/json"})
         with urlopen(req, timeout=2) as response:
             return json.load(response)
-    child_window = ChildWindow(lambda minutes, message: request('/request-time', {'minutes': minutes, 'message': message}))
+    child_window = ChildWindow(lambda minutes, message, kind='more_time': request('/request-time', {'minutes': minutes, 'message': message, 'kind': kind}))
     def open_child(icon, item):
         try:
             child_window.show()
         except RuntimeError:
-            icon.notify('Chưa mở được màn hình của em. Hãy nhờ ba mẹ kiểm tra KidSafe nhé.', 'KidSafe')
+            icon.notify('Chưa mở được cửa sổ KidSafe của em. Hãy nhờ ba mẹ kiểm tra lại nhé.', 'KidSafe · Thông báo')
     def quit_icon(icon, item):
         stop.set()
         icon.stop()
@@ -188,9 +188,17 @@ def run(config_path):
                 child_window.update(child_view)
                 decision = child_view.get('decision_notice')
                 if decision and decision['ts'] != decision_ack:
-                    outcome = 'đã đồng ý' if decision['status'] != 'declined' else 'chưa đồng ý'
-                    message = f"Ba mẹ {outcome} cho em thêm {decision.get('granted_minutes', decision['requested_minutes'])} phút."
-                    tray.notify((message + ' ' + decision.get('reason', '')).strip(), 'KidSafe')
+                    mins = decision.get('granted_minutes', decision['requested_minutes'])
+                    is_ent = decision.get('subject') == 'entertainment_time' or decision.get('target') == 'entertainment'
+                    kind_label = 'giải trí ' if is_ent else ''
+                    if decision['status'] != 'declined':
+                        message = f"Ba mẹ đã đồng ý cộng thêm {mins} phút {kind_label}cho em."
+                    else:
+                        message = f"Ba mẹ chưa đồng ý yêu cầu xin thêm {mins} phút {kind_label}của em."
+                    reason_text = (decision.get('reason') or '').strip()
+                    if reason_text:
+                        message = f"{message}\nLời nhắn: {reason_text}"
+                    tray.notify(message, 'KidSafe · Kết quả xin thêm giờ')
                     decision_ack = decision['ts']
                 elif not decision:
                     decision_ack = None
@@ -199,18 +207,24 @@ def run(config_path):
                     opened = True
                 if reason != previous_reason and reason:
                     if reason == 'parent_lock':
-                        tray.notify("Ba mẹ sắp khóa máy. Em lưu bài ngay nhé.", "KidSafe")
+                        tray.notify("Cảnh báo: khóa máy khẩn cấp. Ba mẹ sắp khóa máy, em hãy lưu bài ngay nhé!", "KidSafe · Cảnh báo: khóa máy khẩn cấp")
                     elif reason == 'quota_exhausted' and child_view.get('budget_sec') == 0:
-                        tray.notify("Máy này chưa được chia giờ hôm nay. Em nhờ ba mẹ kiểm tra phần giờ của máy nhé.", "KidSafe")
+                        tray.notify("Máy này chưa được chia giờ hôm nay. Em nhờ ba mẹ kiểm tra phần giờ của máy nhé.", "KidSafe · Chưa có giờ sử dụng")
+                    elif reason == 'outside_schedule':
+                        tray.notify("Đã đến giờ nghỉ theo lịch. Em hãy lưu bài và nghỉ ngơi nhé.", "KidSafe · Hết giờ theo lịch")
                     else:
-                        tray.notify("Em hãy lưu bài nhé. Đã đến giờ nghỉ hoặc ngoài lịch sử dụng.", "KidSafe")
+                        tray.notify("Em đã dùng hết thời gian trên máy này hôm nay. Hãy lưu bài hoặc xin thêm giờ nhé.", "KidSafe · Hết giờ hôm nay")
                 for threshold in response.get("warnings", []):
-                    tray.notify(f"Em còn {threshold // 60} phút. Hãy nhớ lưu bài, hoặc xin thêm giờ nhé.", "KidSafe")
+                    mins_left = max(1, threshold // 60)
+                    if mins_left <= 1:
+                        tray.notify("Chỉ còn 1 phút nữa là hết giờ hôm nay. Em hãy lưu bài ngay hoặc xin thêm giờ nhé!", "KidSafe · Còn 1 phút cuối")
+                    else:
+                        tray.notify(f"Em còn {mins_left} phút sử dụng hôm nay. Nhớ lưu bài sớm hoặc xin thêm giờ nếu cần nhé.", f"KidSafe · Còn {mins_left} phút")
                 for text in response.get("notices", []):
-                    tray.notify(text, "KidSafe")
+                    tray.notify(text, "KidSafe · Thông báo từ ba mẹ")
                 notice = response.get("explanation")
                 if notice:
-                    title = "KidSafe – " + notice["subject"]
+                    title = "KidSafe · Đã chặn " + notice["subject"]
                     windows = []
                     win32gui.EnumWindows(lambda hwnd, _: windows.append(hwnd) if win32gui.IsWindowVisible(hwnd) and win32process.GetWindowThreadProcessId(hwnd)[1] == os.getpid() and win32gui.GetWindowText(hwnd) == title else None, None)
                     if explanation != notice["id"]:

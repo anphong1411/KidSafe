@@ -43,8 +43,9 @@ def presentation(data):
     for entry in data.get('request_history', []):
         at = datetime.fromisoformat(entry['ts']).astimezone(zone).strftime('%H:%M %d/%m')
         detail = statuses.get(entry['status'], '') + ' ' + entry.get('reason', '')
+        kind_label = 'giờ giải trí' if entry.get('subject') == 'entertainment_time' else 'giờ dùng máy'
         message = f"\r\nEm nhắn: {entry['message']}" if entry.get('message') else ''
-        history.append(f"{at} · Xin {entry['requested_minutes']} phút{message}\r\n{detail.strip()}")
+        history.append(f"{at} · Xin {entry['requested_minutes']} phút ({kind_label}){message}\r\n{detail.strip()}")
     audit = '\r\n\r\n'.join(audit_line(item) for item in data.get('audit', [])[:10])
     remaining = 'Đang chờ KidSafe…'
     connection = REASONS.get(data.get('reason'), 'Đang chờ kết nối với ba mẹ.' if data.get('offline', True) else 'Chúc em một ngày vui vẻ!')
@@ -68,7 +69,7 @@ def presentation(data):
         ent_left = f'{ent_whole} phút {ent_sec} giây' if ent_sec and ent_whole < 10 else f'{minutes(ent_rem)} phút'
         entertainment = (f"Thời gian giải trí (trong giờ dùng máy): Còn {ent_left} / "
                          f"{minutes(data['entertainment_quota_sec'])} phút")
-    return {'title': 'Hôm nay của ' + (data.get('name') or 'em'),
+    return {'title': 'KidSafe · Hôm nay của ' + (data.get('name') or 'em'),
             'remaining': remaining, 'entertainment': entertainment, 'connection': connection,
             'request': (statuses.get(request.get('status'), 'Nếu cần dùng thêm máy, em hãy gửi lời xin tới ba mẹ nhé.')
                         + (' Ba mẹ nhắn: ' + request['reason'] if request.get('reason') else '')),
@@ -132,7 +133,7 @@ class ChildWindow:
             font = G.LOGFONT()
             font.lfFaceName, font.lfHeight, font.lfWeight = 'Segoe UI', -size, weight
             self.fonts.append(G.CreateFontIndirect(font))
-        colors = {'page': (244, 248, 246), 'card': (226, 241, 232), 'white': (255, 255, 255)}
+        colors = {'page': (244, 248, 246), 'card': (226, 241, 232), 'white': (255, 255, 255), 'warn_head': (36, 107, 89)}
         brushes = {key: G.CreateSolidBrush(win32api.RGB(*value)) for key, value in colors.items()}
         self.brushes, self.colors = brushes, colors
         instance = win32api.GetModuleHandle(None)
@@ -141,19 +142,33 @@ class ChildWindow:
         cls.lpfnWndProc = self._message
         cls.hCursor = G.LoadCursor(0, C.IDC_ARROW)
         G.RegisterClass(cls)
+        warn_cls = G.WNDCLASS()
+        warn_cls.hInstance, warn_cls.lpszClassName = instance, 'KidSafeWarningPreview' if self.preview else 'KidSafeWarning'
+        warn_cls.lpfnWndProc = self._warning_message
+        warn_cls.hbrBackground = brushes['white']
+        try:
+            G.RegisterClass(warn_cls)
+        except Exception:
+            pass
+        self._warn_class = warn_cls.lpszClassName
+        self._warn_children = {}
         work = win32api.GetMonitorInfo(win32api.MonitorFromPoint((0, 0)))['Work']
         width, height = min(940, work[2] - work[0] - 32), min(840, work[3] - work[1] - 32)
         try:
-            self.hwnd = G.CreateWindowEx(0, cls.lpszClassName, 'KidSafe – Xem trước' if self.preview else 'KidSafe – Hôm nay của em',
+            self.hwnd = G.CreateWindowEx(0, cls.lpszClassName, 'KidSafe · Xem trước' if self.preview else 'KidSafe · Hôm nay của em',
                                          C.WS_OVERLAPPEDWINDOW | C.WS_CLIPCHILDREN, work[0] + 16, work[1] + 16, width, height, 0, 0, instance, None)
             def control(key, kind, text='', style=0, font=0, background='page'):
                 if kind == 'STATIC': style |= C.SS_NOPREFIX | (C.SS_CENTER if key in (1, 2) else 0) | (C.SS_ENDELLIPSIS if key == 1 else 0)
                 handle = G.CreateWindowEx(0, kind, text, C.WS_CHILD | C.WS_VISIBLE | style, 0, 0, 10, 10, self.hwnd, key, instance, None)
                 G.SendMessage(handle, C.WM_SETFONT, self.fonts[font], True)
                 self.controls[key], self.backgrounds[handle] = handle, background
-            for key in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+            for key in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
                 control(key, 'STATIC', font=1 if key == 1 else 2 if key == 4 else 3 if key in (3, 8, 9) else 0,
                         background='card' if key in (3, 4, 5) else 'white' if key in (8, 9) else 'page')
+            control(107, 'COMBOBOX', style=C.CBS_DROPDOWNLIST | C.WS_TABSTOP | C.WS_VSCROLL, background='white')
+            G.SendMessage(self.controls[107], C.CB_ADDSTRING, 0, 'Giờ dùng máy')
+            G.SendMessage(self.controls[107], C.CB_ADDSTRING, 0, 'Giờ chơi giải trí')
+            G.SendMessage(self.controls[107], C.CB_SETCURSEL, 0, 0)
             control(101, 'BUTTON', '✋ Xin thêm giờ', C.WS_TABSTOP, 3)
             control(102, 'EDIT', '10', C.ES_NUMBER | C.WS_BORDER | C.WS_TABSTOP)
             G.SendMessage(self.controls[102], C.EM_SETLIMITTEXT, 4, 0)
@@ -197,10 +212,12 @@ class ChildWindow:
         move(3, 44, 114, w - 160, 24)
         move(4, 44, 140, w - 160, 44)
         move(5, 44, 212, w - 160, 28)
-        move(7, 24, 300, 128, 26)
-        move(102, 24, 330, 100, 32)
-        move(10, 152, 300, w - 360, 26)
-        move(106, 152, 330, w - 374, 32)
+        move(11, 24, 300, 174, 26)
+        move(107, 24, 330, 174, 140)
+        move(7, 210, 300, 82, 26)
+        move(102, 210, 330, 82, 32)
+        move(10, 304, 300, w - 518, 26)
+        move(106, 304, 330, w - 518, 32)
         move(101, w - 202, 325, 178, 42)
         tab_width = (w - 72) // 3
         for index, key in enumerate((103, 104, 105)):
@@ -227,7 +244,7 @@ class ChildWindow:
         with self.lock: data = dict(self.data)
         view = presentation(data)
         values = {1: view['title'], 2: view['connection'], 3: 'Thời gian trên máy này hôm nay', 4: view['remaining'], 5: view['entertainment'],
-                  6: getattr(self, 'input_error', '') or view['request'], 7: 'Số phút', 10: 'Lời nhắn cho ba mẹ (tùy chọn)',
+                  6: getattr(self, 'input_error', '') or view['request'], 7: 'Số phút', 10: 'Lời nhắn cho ba mẹ (tùy chọn)', 11: 'Loại giờ xin',
                   9: 'Trang web · Số lượt truy vấn', 201: view['apps'], 202: view['domains'], 203: view['history'] if self.history_tab else view['audit']}
         for key, value in values.items():
             if self.G.GetWindowText(self.controls[key]) != value: self.G.SetWindowText(self.controls[key], value)
@@ -244,12 +261,17 @@ class ChildWindow:
             return
         minutes_requested = int(minutes_text)
         message = self.G.GetWindowText(self.controls[106]).strip()
+        kind = 'entertainment_time' if self.G.SendMessage(self.controls[107], self.C.CB_GETCURSEL, 0, 0) == 1 else 'more_time'
         self.input_error = ''
         self.sending = True
         self._refresh()
         def work():
             try:
-                result = self.request_time(minutes_requested, message)
+                import inspect
+                if len(inspect.signature(self.request_time).parameters) >= 3:
+                    result = self.request_time(minutes_requested, message, kind)
+                else:
+                    result = self.request_time(minutes_requested, message)
                 text = 'KidSafe đã lưu lời xin và sẽ gửi ngay khi có kết nối.' if result.get('queued') else 'Em đã gửi lời xin trước đó. Hãy đợi ba mẹ trả lời nhé.'
             except (OSError, ValueError):
                 text = 'Chưa gửi được lời xin. Em thử lại sau một lát nhé.'
@@ -302,6 +324,7 @@ class ChildWindow:
             if self.warning_hwnd:
                 G.DestroyWindow(self.warning_hwnd)
                 self.warning_hwnd = None
+                self._warn_children.clear()
             if wparam:
                 import win32api
                 try:
@@ -309,14 +332,43 @@ class ChildWindow:
                 except Exception:
                     cursor = (0, 0)
                 area = win32api.GetMonitorInfo(win32api.MonitorFromPoint(cursor))['Work']
-                width, height = min(540, area[2] - area[0]), 112
-                text = ('Ba mẹ sắp khóa máy. Em lưu bài ngay nhé.' if wparam == 1 else
-                        'Máy này chưa được chia giờ. Em nhờ ba mẹ cấp giờ nhé.')
-                self.warning_hwnd = G.CreateWindowEx(C.WS_EX_TOPMOST | C.WS_EX_TOOLWINDOW | C.WS_EX_NOACTIVATE,
-                    'STATIC', text, C.WS_POPUP | C.WS_BORDER | C.SS_CENTER | C.SS_CENTERIMAGE,
-                    (area[0]+area[2]-width)//2, (area[1]+area[3]-height)//2, width, height,
-                    0, 0, win32api.GetModuleHandle(None), None)
-                G.SendMessage(self.warning_hwnd, C.WM_SETFONT, self.fonts[3], True)
+                width, height = min(580, max(360, area[2] - area[0] - 32)), 208
+                caption = 'KidSafe · Cảnh báo: khóa máy khẩn cấp (sắp khóa máy)' if wparam == 1 else 'KidSafe · Chưa có giờ sử dụng'
+                header_text = '   KidSafe · Thông báo khóa máy khẩn cấp' if wparam == 1 else '   KidSafe · Chưa có giờ sử dụng'
+                alert_text = 'Cảnh báo: khóa máy khẩn cấp' if wparam == 1 else ''
+                body = (
+                    'Ba mẹ vừa gửi lệnh khóa máy.\r\nEm hãy lưu bài đang làm ngay nhé — máy sẽ khóa sau giây lát.'
+                    if wparam == 1
+                    else 'Máy này chưa được chia giờ sử dụng hôm nay.\r\nEm hãy nhờ ba mẹ cấp giờ trong bảng điều khiển KidSafe nhé.'
+                )
+                self.warning_hwnd = G.CreateWindowEx(
+                    C.WS_EX_TOPMOST | C.WS_EX_TOOLWINDOW | C.WS_EX_NOACTIVATE,
+                    self._warn_class, caption, C.WS_POPUP | C.WS_BORDER,
+                    (area[0] + area[2] - width) // 2, (area[1] + area[3] - height) // 2, width, height,
+                    0, 0, win32api.GetModuleHandle(None), None,
+                )
+                header = G.CreateWindowEx(
+                    0, 'STATIC', header_text, C.WS_CHILD | C.WS_VISIBLE | C.SS_CENTERIMAGE,
+                    0, 0, width - 2, 44, self.warning_hwnd, 0, win32api.GetModuleHandle(None), None,
+                )
+                G.SendMessage(header, C.WM_SETFONT, self.fonts[3], True)
+                self._warn_children[header] = 'warn_head'
+                if alert_text:
+                    alert = G.CreateWindowEx(
+                        0, 'STATIC', alert_text, C.WS_CHILD | C.WS_VISIBLE | C.SS_CENTER,
+                        20, 56, width - 42, 30, self.warning_hwnd, 0, win32api.GetModuleHandle(None), None,
+                    )
+                    G.SendMessage(alert, C.WM_SETFONT, self.fonts[3], True)
+                    self._warn_children[alert] = 'warn_red'
+                    body_top = 92
+                else:
+                    body_top = 62
+                label = G.CreateWindowEx(
+                    0, 'STATIC', body, C.WS_CHILD | C.WS_VISIBLE | C.SS_CENTER,
+                    20, body_top, width - 42, height - body_top - 14, self.warning_hwnd, 0, win32api.GetModuleHandle(None), None,
+                )
+                G.SendMessage(label, C.WM_SETFONT, self.fonts[0], True)
+                self._warn_children[label] = 'white'
                 G.ShowWindow(self.warning_hwnd, C.SW_SHOWNOACTIVATE)
                 G.UpdateWindow(self.warning_hwnd)
             return 0
@@ -328,7 +380,10 @@ class ChildWindow:
             import win32api
             background = self.backgrounds.get(lparam, 'page')
             G.SetBkColor(wparam, win32api.RGB(*self.colors[background]))
-            G.SetTextColor(wparam, win32api.RGB(35, 65, 49))
+            if lparam == self.controls.get(1):
+                G.SetTextColor(wparam, win32api.RGB(36, 107, 89))
+            else:
+                G.SetTextColor(wparam, win32api.RGB(35, 65, 49))
             return self.brushes[background]
         if message == C.WM_ERASEBKGND: return 1
         if message == C.WM_PAINT:
@@ -358,6 +413,22 @@ class ChildWindow:
             finally: G.EndPaint(hwnd,paint)
             return 0
         return G.DefWindowProc(hwnd,message,wparam,lparam)
+
+    def _warning_message(self, hwnd, message, wparam, lparam):
+        G, C = self.G, self.C
+        if message == C.WM_CTLCOLORSTATIC:
+            import win32api
+            kind = self._warn_children.get(lparam, 'white')
+            bg = 'warn_head' if kind == 'warn_head' else 'white'
+            G.SetBkColor(wparam, win32api.RGB(*self.colors[bg]))
+            if kind == 'warn_head':
+                G.SetTextColor(wparam, win32api.RGB(255, 255, 255))
+            elif kind == 'warn_red':
+                G.SetTextColor(wparam, win32api.RGB(190, 32, 32))
+            else:
+                G.SetTextColor(wparam, win32api.RGB(31, 27, 22))
+            return self.brushes[bg]
+        return G.DefWindowProc(hwnd, message, wparam, lparam)
 
 
 if __name__ == '__main__':

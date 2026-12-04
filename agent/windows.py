@@ -50,8 +50,65 @@ def idle_seconds():
     return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
 
 
+def _wts_session_locked(pid=None):
+    require_windows()
+    from ctypes import wintypes
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    sid = wintypes.DWORD(0xFFFFFFFF)
+    if pid:
+        if not kernel32.ProcessIdToSessionId(wintypes.DWORD(pid), ctypes.byref(sid)):
+            return True
+    class _WTSInfoExLevel1(ctypes.Structure):
+        _fields_ = [
+            ("SessionId", wintypes.ULONG),
+            ("SessionState", ctypes.c_int),
+            ("SessionFlags", ctypes.c_int32),
+        ]
+    class _WTSInfoExData(ctypes.Union):
+        _fields_ = [("WTSInfoExLevel1", _WTSInfoExLevel1)]
+    class _WTSInfoExW(ctypes.Structure):
+        _fields_ = [
+            ("Level", wintypes.DWORD),
+            ("Reserved", wintypes.DWORD),
+            ("Data", _WTSInfoExData),
+        ]
+    wtsapi32.WTSQuerySessionInformationW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+        ctypes.POINTER(ctypes.POINTER(_WTSInfoExW)), ctypes.POINTER(wintypes.DWORD),
+    ]
+    wtsapi32.WTSQuerySessionInformationW.restype = wintypes.BOOL
+    wtsapi32.WTSFreeMemory.argtypes = [wintypes.LPVOID]
+    buf = ctypes.POINTER(_WTSInfoExW)()
+    nbytes = wintypes.DWORD()
+    if not wtsapi32.WTSQuerySessionInformationW(0, sid, 25, ctypes.byref(buf), ctypes.byref(nbytes)):
+        return None
+    try:
+        info = buf.contents
+        if info.Level == 1:
+            lvl1 = info.Data.WTSInfoExLevel1
+            # WTSActive == 0, WTS_SESSIONSTATE_UNLOCK == 1, WTS_SESSIONSTATE_LOCK == 0
+            return lvl1.SessionState != 0 or lvl1.SessionFlags == 0
+        return None
+    finally:
+        wtsapi32.WTSFreeMemory(buf)
+
+
+def session_locked_for_pid(pid=None):
+    if not pid or os.name != "nt":
+        return False
+    try:
+        locked = _wts_session_locked(pid)
+        return bool(locked) if locked is not None else False
+    except OSError:
+        return False
+
+
 def session_locked():
     require_windows()
+    wts_state = _wts_session_locked()
+    if wts_state:
+        return True
     from ctypes import wintypes
     user32 = ctypes.WinDLL('user32', use_last_error=True)
     user32.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -78,6 +135,18 @@ def lock_workstation():
     require_windows()
     if not ctypes.windll.user32.LockWorkStation():
         raise ctypes.WinError()
+
+
+def flush_dns_cache():
+    if os.name != "nt":
+        return False
+    try:
+        dnsapi = ctypes.WinDLL("dnsapi", use_last_error=True)
+        dnsapi.DnsFlushResolverCache.argtypes = []
+        dnsapi.DnsFlushResolverCache.restype = ctypes.c_int
+        return bool(dnsapi.DnsFlushResolverCache())
+    except OSError:
+        return False
 
 
 def verify_tray_peer(payload, address, *, port, python_exe, tray_script, tray_config, username, base_python=None):

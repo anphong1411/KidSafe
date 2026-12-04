@@ -1,16 +1,29 @@
-# Máy chủ KidSafe
+# KidSafe LAN Server
 
-Máy chủ phục vụ trang tải, web phụ huynh và kết nối với ứng dụng Windows của con. Cài Python x64 theo [README chính](../README.md), chạy `Start-KidSafe.ps1` từ gốc kho và dùng địa chỉ `/download` launcher in ra. Chọn đúng hồ sơ web, LAN hoặc Windows VM. Giữ cửa sổ máy chủ mở trong lúc dùng và nhấn **Ctrl+C** để dừng.
+Backend FastAPI + SQLAlchemy + SQLite WAL cho KidSafe (Python 3.11+). Nên chạy từ thư mục gốc bằng `Start-KidSafe.ps1` theo hướng dẫn ở [README gốc](../README.md). Server không tự sửa DNS, chứng chỉ Windows hay dịch vụ trên máy chạy.
 
-## Tài khoản và dữ liệu
+## Biến môi trường & Khởi chạy
 
-- Trên trang tải, bấm **Đăng nhập**. Bạn có thể đăng ký phụ huynh mới hoặc dùng tài khoản demo của hồ sơ đang chạy. Mật khẩu demo nằm trong `lab.json` trong thư mục cấu hình tương ứng.
-- Sao lưu cả thư mục hồ sơ khi cần chuyển máy hoặc phục hồi. Thư mục này chứa cơ sở dữ liệu SQLite, cấu hình, chứng chỉ và khóa dùng để đọc dữ liệu đã mã hóa. Dừng máy chủ trước khi sao lưu.
-- Hồ sơ mới mặc định 120 phút ngày thường và 150 phút cuối tuần. Nên chỉnh hạn mức và lịch trước lần ghép đầu tiên. Máy đầu nhận phần giờ còn trống. Khi đổi phần chia offline, máy đang giữ giờ phải xác nhận trả trước khi phần giờ đó được chuyển từ ngày kế tiếp. [Quản lý tài khoản](../docs/ACCOUNT_SETUP.md)
+Trước khi import `server.main`, cần cấu hình:
+- `KIDSAFE_DATABASE_URL`
+- `KIDSAFE_ENCRYPTION_KEY` (base64, 32 byte cho AES-GCM)
+- `KIDSAFE_SIGNING_SEED` (base64, 32 byte cho chữ ký Ed25519)
+- `KIDSAFE_ALLOWED_HOSTS` (danh sách host/IP phân tách bằng dấu phẩy khớp chứng chỉ TLS)
 
-## Dành cho người phát triển
+Lưu toàn bộ khóa và database trong thư mục `.runtime/` (đã nằm trong `.gitignore`). Uvicorn chạy 1 worker để WebSocket và rate limit theo IP hoạt động nhất quán trên bộ nhớ tiến trình.
 
-- Cài thư viện từ `requirements.lock` ở gốc kho. Máy chủ dùng FastAPI, SQLAlchemy, SQLite WAL, HTTPS TLS 1.2+ và một tiến trình Uvicorn. Trạng thái kết nối WebSocket và bộ đếm giới hạn IP nằm trong tiến trình đó. Profile mặc định dùng mạng nội bộ.
-- Launcher tạo cấu hình nếu thư mục chưa có `lab.json`. Khi chạy thủ công, `scripts.run_server --config <lab.json>` nạp `KIDSAFE_DATABASE_URL`, `KIDSAFE_ENCRYPTION_KEY`, `KIDSAFE_SIGNING_SEED` và `KIDSAFE_ALLOWED_HOSTS` từ cấu hình. Danh sách host cần khớp địa chỉ và chứng chỉ TLS của máy chủ.
-- Khi khởi động, ứng dụng nâng phiên bản lược đồ theo thứ tự và giữ dữ liệu hiện có. Bảng sự kiện dùng bảy trường của đề. Dữ liệu chống đồng bộ trùng và audit nằm ở bảng riêng. [Đặc tả API](../docs/API_CONTRACT.md)
-- Chạy bộ kiểm tra máy chủ từ gốc kho bằng `.venv/Scripts/python.exe -m pytest tests/server --basetemp=.tmp/pytest-server`. Dùng tên thư mục tạm riêng nếu đang có lượt chạy khác. Kiểm chứng Windows và DNS thực hiện trên máy con trong lab.
+## Tính năng chính của API Web
+
+- **Xác thực & 2FA**: Đăng ký `/api/auth/register`, đăng nhập `/api/auth/login` (scrypt, khóa 15 phút sau 5 lần sai, cookie `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF header), tùy chọn xác thực 2 bước TOTP RFC 6238 (`/api/auth/totp/setup`, `enable`, `disable`, `/api/auth/login/totp`) kèm mã QR SVG nội bộ, đổi mật khẩu `/api/auth/password`.
+- **Hồ sơ, Chính sách & Nhóm ứng dụng**: Hỗ trợ `1 phụ huynh : n trẻ : m thiết bị`, tạo/đổi tên/xóa hồ sơ con, ký Ed25519 chính sách 7×48, 5 nhóm ứng dụng (SHA-256), tra cứu danh mục 235 tên miền `/api/web/catalog` và preset 6–11 tuổi `/api/children/{id}/web/preset-6-11`.
+- **Báo cáo, Nhiệm vụ & Kiểm toán**: Báo cáo 7 ngày và 4 tuần (`/api/children/{id}/reports?days=28`), thống kê app/domain bị chặn, xuất CSV tuần, nhiệm vụ thưởng giờ (`/api/children/{id}/tasks`), bật nhắc nghỉ mắt 20-20-20, tạm nghỉ 2 giờ, và nhật ký kiểm toán phân trang (`/api/children/{id}/audit`).
+
+## Kiểm thử
+
+Chạy bộ test server từ thư mục gốc:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/server -q --basetemp=.tmp/pytest-server
+```
+
+Chi tiết payload xem tại [API Contract](../docs/API_CONTRACT.md) và [ACCOUNT_SETUP](../docs/ACCOUNT_SETUP.md).

@@ -47,6 +47,16 @@
         {% endif %}
         <button class="primary" type="submit">{{ 'Tạo tài khoản' if register else 'Đăng nhập' }} <span aria-hidden="true">→</span></button>
       </form>
+      {% if not register %}
+      <form method="post" id="totp-form" hidden>
+        <p class="input-hint">Mở ứng dụng Authenticator (Google / Microsoft Authenticator) và nhập mã 6 chữ số.</p>
+        <label for="totp-code">Mã xác thực 2 bước
+          <input id="totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+        </label>
+        <button class="primary" type="submit">Xác nhận mã <span aria-hidden="true">→</span></button>
+        <button class="auth-back" type="button" id="totp-back">← Quay lại đăng nhập</button>
+      </form>
+      {% endif %}
       <p id="notice" role="status" aria-live="polite"></p>
       <p class="auth-switch">{% if register %}Đã có tài khoản? <a href="/login">Đăng nhập</a>{% else %}Chưa có tài khoản? <a href="/register">Tạo tài khoản</a>{% endif %}</p>
     </section>

@@ -28,7 +28,14 @@ class Database:
             db.execute(text("CREATE TABLE IF NOT EXISTS schema_versions (version INTEGER PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)"))
             db.execute(text("INSERT OR IGNORE INTO schema_versions(version) VALUES (1)"))
             # Additive migrations preserve accounts and data from earlier lab builds.
-            additions = {"accounts": {"display_name_enc": "TEXT NOT NULL DEFAULT ''"},
+            additions = {"accounts": {"display_name_enc": "TEXT NOT NULL DEFAULT ''",
+                                      "totp_enabled": "INTEGER NOT NULL DEFAULT 0",
+                                      "totp_secret_enc": "TEXT NOT NULL DEFAULT ''",
+                                      "totp_last_step": "INTEGER NOT NULL DEFAULT 0"},
+                         "children": {"eye_break_enabled": "INTEGER NOT NULL DEFAULT 0",
+                                      "pause_until": "INTEGER NOT NULL DEFAULT 0",
+                                      "carryover_day": "TEXT NOT NULL DEFAULT ''",
+                                      "carryover_sec": "INTEGER NOT NULL DEFAULT 0"},
                          "devices": {"allocation_effective_date": "TEXT NOT NULL DEFAULT ''",
                                       "previous_weekday_sec": "INTEGER NOT NULL DEFAULT 0",
                                       "previous_weekend_sec": "INTEGER NOT NULL DEFAULT 0",

@@ -6,6 +6,7 @@ running as the same user. The installed ACL/PID/session checks require lab revie
 from __future__ import annotations
 
 import hmac
+import inspect
 import json
 import threading
 from agent.storage import QueueFull
@@ -45,10 +46,14 @@ class TrayIPC:
                     result = (lease_status or status)()
                 elif self.command == "POST" and self.path == "/request-time":
                     minutes = payload.get('minutes', 15)
-                    if type(minutes) is not int or not 1 <= minutes <= 1440:
+                    kind = payload.get('kind', 'more_time')
+                    if type(minutes) is not int or not 1 <= minutes <= 1440 or kind not in ('more_time', 'entertainment_time'):
                         self.send_error(400)
                         return
-                    result = request_time(minutes, payload.get('message', ''))
+                    if len(inspect.signature(request_time).parameters) >= 3:
+                        result = request_time(minutes, payload.get('message', ''), kind)
+                    else:
+                        result = request_time(minutes, payload.get('message', ''))
                 elif self.command == "GET" and self.path == "/status":
                     result = status()
                 else:

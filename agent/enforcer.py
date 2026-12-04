@@ -118,8 +118,8 @@ class Enforcer:
         notices = []
         # Process boundaries in one-second slices even after suspended worker scheduling.
         remaining = elapsed
-        if elapsed > 5:
-            # A suspend or stalled worker is not evidence of active usage.
+        if elapsed > 2.5 or current - self.last_visible > 2.5:
+            # A suspend, lock-screen desktop freeze, or stalled worker is not active usage.
             self.trusted += elapsed
             self.store.put("trusted_time", self.trusted)
             return {"stop": False, "reason": self.reason(), "warnings": [], "remaining_sec": max(0, self.budget() - self.usage()[0]), "clock_suspect": self.clock_suspect}
@@ -192,12 +192,17 @@ class Enforcer:
             elif kind == "add_time":
                 day = payload.get("day", self.current_day().date().isoformat())
                 datetime.strptime(day, "%Y-%m-%d")
-                self.store.write(db, "extra:" + day, self.store.get("extra:" + day, 0) + seconds)
+                target = payload.get("target", "normal")
+                if target not in ("normal", "entertainment"):
+                    raise ValueError("Unknown time target")
+                store_key = "entertainment_extra:" + day if target == "entertainment" else "extra:" + day
+                self.store.write(db, store_key, self.store.get(store_key, 0) + seconds)
                 if payload.get("request_ts"):
                     approvals = self.store.get("applied_approvals", {})
                     ts = payload["request_ts"]
                     approvals[ts] = {"ts": ts, "status": "acknowledged", "reason": payload.get("reason", ""),
-                                     "requested_minutes": payload["requested_minutes"], "granted_minutes": seconds // 60}
+                                     "requested_minutes": payload["requested_minutes"], "granted_minutes": seconds // 60,
+                                     "target": target}
                     self.store.write(db, "applied_approvals", approvals)
             elif kind == "reduce_budget":
                 allocation = dict(self.store.get("allocation_limit") or self.policy["allocation"])
@@ -210,11 +215,14 @@ class Enforcer:
                 allocation["policy_version"] = self.policy['version']
                 self.store.write(db, "allocation_limit", allocation)
             elif kind == "delete_data":
+                today_day = self.current_day().date().isoformat()
+                used_today = int(round(self.usage(today_day)[0]))
                 db.execute("DELETE FROM events")
                 db.execute("DELETE FROM batches")
                 db.execute("DELETE FROM usage")
                 db.execute("DELETE FROM security_audit")
                 db.execute("DELETE FROM state WHERE key NOT IN ('command_sequence','trusted_time','credentials_dpapi')")
+                self.store.write(db, "final_usage", {"usage_date": today_day, "quota_used_sec": used_today})
                 self.store.write(db, "deletion_generation", payload.get("generation", sequence))
                 self.stopped = True
             else:
