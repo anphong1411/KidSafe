@@ -584,3 +584,97 @@ def test_normal_command_clears_lock_and_unlock_preserving_quota(store, policy):
     assert enforcer.reason() is None
     assert enforcer.command(command(enforcer, "add_time", 5, seconds=1800, day=enforcer.current_day().date().isoformat()))
     assert enforcer.budget() == 1980
+
+
+def test_reduce_time_clamps_remaining_without_negative_debt_and_supports_entertainment(store, policy):
+    policy['entertainment_quota_sec'] = 600
+    enforcer, clock = engine(store, policy)
+    day = enforcer.current_day().date().isoformat()
+    for _ in range(100):
+        step(enforcer, clock)
+    assert enforcer.usage() == (100, 0)
+    # Only 80s remain out of 180s budget; reducing by 120s clamps at remaining 80s
+    assert enforcer.command(command(enforcer, 'reduce_time', 10, seconds=120, target='normal', day=day))
+    assert store.get(f'reduced:{day}') == 80
+    assert store.get('command_results')['10'] == {'applied_seconds': 80}
+    assert enforcer.budget() == 100
+    assert step(enforcer, clock)['reason'] == 'quota_exhausted'
+    # Subsequent reward adds full 60s without negative debt
+    assert enforcer.command(command(enforcer, 'add_time', 11, seconds=60, target='normal', day=day))
+    assert enforcer.budget() == 160
+    assert step(enforcer, clock)['reason'] is None
+
+    # Entertainment reduction also clamps at today's remaining entertainment budget
+    store.put('entertainment_usage', {day: 240})
+    assert enforcer.command(command(enforcer, 'reduce_time', 12, seconds=480, target='entertainment', day=day))
+    assert store.get(f'entertainment_reduced:{day}') == 360
+    assert store.get('command_results')['12'] == {'applied_seconds': 360}
+    assert not enforcer.command(command(enforcer, 'reduce_time', 12, seconds=480, target='entertainment', day=day))
+
+
+def test_sync_browser_rules_retries_after_transient_failure(monkeypatch):
+    runtime = Runtime.__new__(Runtime)
+    runtime.config = {'manage_browser_doh': True, 'child_username': 'LAB\\child'}
+    runtime._log = lambda _msg: None
+    runtime.browser_rule_domains = None
+    runtime.browser_rules_revision = None
+    outcomes = iter([None, True])
+    monkeypatch.setattr('agent.runtime.apply_browser_rules', lambda user, rules, log: next(outcomes))
+    runtime.sync_browser_rules(('youtube.com',))
+    assert runtime.browser_rule_domains is None
+    assert runtime.browser_rules_revision is None
+    runtime.sync_browser_rules(('youtube.com',))
+    assert runtime.browser_rule_domains == ('youtube.com',)
+    assert runtime.browser_rules_revision is not None
+
+
+def test_app_monitor_reports_unique_observed_apps_with_sha256(tmp_path):
+    import hashlib
+    path = tmp_path / 'example.exe'
+    data = b'observed binary payload'
+    path.write_bytes(data)
+    expected_hash = hashlib.sha256(data).hexdigest()
+    process = FakeProcess(321, path)
+    clock, observed = Clock(), []
+    monitor = AppMonitor(
+        'LAB\\child',
+        AppRules('blocklist', []),
+        lambda *args: None,
+        lambda name: True,
+        processes=lambda: [process],
+        monotonic=lambda: clock.mono,
+        on_observed=lambda name, digest: observed.append((name, digest)),
+    )
+    monitor.tick(0, active=True)
+    assert observed == []
+    monitor.tick(321, active=True)
+    clock.advance(2)
+    monitor.tick(321, active=True)
+    assert observed == [('example.exe', expected_hash)]
+
+
+def test_reduce_only_games_preserves_other_entertainment_and_does_not_carry_to_tomorrow(store, policy):
+    from agent.app_groups import AppGroups
+    from agent.entertainment import EntertainmentCounter
+
+    game_digest, video_digest = "a" * 64, "b" * 64
+    policy['weekday_quota_sec'] = policy['weekend_quota_sec'] = 600
+    policy['entertainment_quota_sec'] = 600
+    policy['app_groups'] = {
+        'games': {'mode': 'entertainment', 'apps': [{'name': 'game.exe', 'sha256': game_digest}]},
+        'video': {'mode': 'entertainment', 'apps': [{'name': 'video.exe', 'sha256': video_digest}]},
+    }
+    enforcer, _ = engine(store, policy)
+    today = enforcer.current_day()
+    day = today.date().isoformat()
+    store.put('entertainment_usage', {day: 380})
+    assert enforcer.command(command(enforcer, 'reduce_time', 10, seconds=300, target='games', day=day))
+    assert store.get('command_results')['10']['applied_seconds'] == 220
+    assert store.get('entertainment_reduced:' + day) is None
+    counter = EntertainmentCounter(store)
+    groups = AppGroups(policy)
+    reduction = store.get('games_reduced:' + day)
+    assert groups.block_notice('game.exe', game_digest, today, counter, games_reduction=reduction)
+    assert groups.block_notice('video.exe', video_digest, today, counter, games_reduction=reduction) is None
+    assert enforcer.command(command(enforcer, 'reduce_time', 11, seconds=60, target='games', day='2020-01-01'))
+    assert store.get('command_results')['11']['applied_seconds'] == 0

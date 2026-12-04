@@ -136,6 +136,19 @@ def summarize_audit(action, old, new):
         target_label = "chơi giải trí" if (new or {}).get("target") == "entertainment" else "sử dụng"
         base = f"Bố mẹ đã gửi lệnh cộng thêm {_minutes(seconds)} {target_label}."
         return "unlock", f"{base} Lý do: {reason}" if reason else base
+    if action == "command_reduce_time":
+        seconds = (new or {}).get("seconds", 900)
+        reason = (new or {}).get("reason", "").strip()
+        target_label = {"entertainment": "giải trí", "games": "chơi trò chơi"}.get((new or {}).get("target"), "sử dụng")
+        base = f"Bố mẹ đã gửi lệnh giảm {_minutes(seconds)} {target_label}."
+        return "lock", f"{base} Lý do: {reason}" if reason else base
+    if action == "apply_reduce_time":
+        requested = (old or {}).get("requested_seconds", 0)
+        applied = (new or {}).get("applied_seconds", 0)
+        target_label = {"entertainment": "giải trí", "games": "chơi trò chơi"}.get((new or {}).get("target"), "sử dụng")
+        if applied <= 0:
+            return "lock", f"Máy con không trừ được giờ {target_label} theo lệnh giảm {_minutes(requested)}."
+        return "lock", f"Máy con đã trừ {_minutes(applied)} {target_label} (trên tổng {_minutes(requested)} yêu cầu theo số giờ còn lại)."
     if action == "create_task":
         title = (new or {}).get("title", "").strip()
         reward = (new or {}).get("reward_minutes", 0)

@@ -71,6 +71,8 @@ class Device(Base):
     reported_policy_version: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default="unknown")
     usage: Mapped[str] = mapped_column(Text, default="{}")
+    observed_apps: Mapped[str] = mapped_column(Text, default="[]")
+    time_reduction_supported: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class DeviceToken(Base):
@@ -103,6 +105,7 @@ class Command(Base):
     key: Mapped[str] = mapped_column(String, unique=True)
     payload: Mapped[str] = mapped_column(Text)
     ack: Mapped[bool] = mapped_column(Boolean, default=False)
+    applied_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created: Mapped[int] = mapped_column(Integer)
 
 

@@ -1,5 +1,7 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
+**2026-12-04 · Ứng dụng từ VM và giảm giờ.** Codex đối chiếu DoAn01, sửa luồng chọn tên và SHA-256, tách bộ đếm ứng dụng khỏi truy vấn DNS và kiểm tra xác nhận giảm giờ. Đã kiểm qua pytest, Chrome và tài khoản thường trên VM với hồ sơ thử riêng. [Kết quả và giới hạn](IMPLEMENTATION_LOG.md)
+
 **2026-12-04.** Codex đối chiếu đề Word theo SHA-256, lần theo phân bổ giờ máy cũ/mới và cảnh báo giữa service và tray, sửa luồng xin giờ, lịch ngày lễ và giao diện. Người dùng chọn ngày áp dụng mức 150 phút. Codex kiểm thử API, bộ đếm, cửa sổ Win32 với dữ liệu mẫu, web bằng Chrome và bộ cài. [Nhật ký và giới hạn](IMPLEMENTATION_LOG.md)
 
 **Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.

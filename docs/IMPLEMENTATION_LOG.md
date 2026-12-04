@@ -1,5 +1,17 @@
 # Nhật ký triển khai thực tế
 
+## 2026-12-04 · Lưu nhóm ứng dụng trong ngày thay máy
+
+R-F1-01, R-F2-01, R-F4-02 và R-F4-04. Codex tái hiện HTTP 409 khi máy cũ giữ phần giờ của ngày hiện tại và máy mới đã có phần chia từ ngày kế tiếp. `server/app.py` chỉ kiểm phần giờ đã giữ khi giảm hạn mức hoặc đổi múi giờ. Lưu nhóm chỉ cập nhật quy tắc và audit, giữ nguyên phần chia. `dashboard/static/app.js` nhắc thêm ứng dụng đang chọn vào nhóm trước khi lưu. Ca hồi quy kiểm chính sách đã ký gửi máy mới và việc giảm hạn mức thật vẫn bị từ chối. Toàn bộ 108 ca máy chủ đạt. Máy chủ 8446 đã khởi động lại, trang tải trả 200 qua HTTPS và VM kết nối lại WebSocket.
+
+## 2026-12-04 · Rà ứng dụng từ VM và giảm giờ
+
+- R-F1-03/06, R-F2-03, R-F3-01/02. Đối chiếu P081, P089–P091 và P127–P128. Bộ đếm nhóm dùng thời gian ứng dụng ở phía trước đang hoạt động. DNS được dùng riêng cho lọc và lượt truy vấn. Xem `agent/apps.py`, `agent/runtime.py` và `agent/entertainment.py`. Tổng đã ghi trước đây có thể vẫn chứa phần thời gian được suy ra từ DNS.
+- R-F2-01, R-F5-06. `agent/runtime.py`, `server/app.py` và `dashboard/static/app.js` cho phụ huynh chọn tên và SHA-256 từ máy con. Chrome lưu quy tắc từ thiết bị mô phỏng mà không cần chép tệp. Tiến trình kiểm tra chạy bằng tài khoản thường trong VM đã băm `notepad.exe` thật, nhận chính sách đã ký và xác nhận tên đổi vẫn khớp theo mã băm. Ca này chỉ kiểm đối chiếu và không kết thúc tiến trình.
+- R-F1-01/06, R-F4-02/04, R-P04. `agent/enforcer.py`, `agent/app_groups.py` và `server/app.py` giới hạn giảm theo phần giờ còn lại trong ngày. Giảm riêng Trò chơi áp dụng trên máy được chọn. Ca VM qua HTTPS ghim chứng chỉ kiểm lệnh ký, giảm 60 giây Trò chơi, chống lặp lệnh và gửi ACK. Chrome hiển thị số giây thực tế trong ca mô phỏng.
+- Codex chạy 187 ca pytest thành công, kiểm tra luồng Chrome ở 390 px và dựng lại bộ cài với SHA-256 khớp. Người dùng xác nhận UAC và Codex cập nhật agent service của hồ sơ VM đang dùng tại chỗ, giữ ghép đôi. Đã kiểm heartbeat hỗ trợ giảm giờ và mã SHA-256 mới từ Notepad trên hồ sơ đang dùng. Lệnh giảm 60 giây đã kiểm với hồ sơ thử riêng. Chưa đo độ trễ bắt buộc hay kiểm nhiều agent thật.
+
+
 ## 2026-12-04 · Hạn mức và app Windows 1.3.0
 
 Đối chiếu bản Word trong Downloads của người dùng, SHA-256 khớp REQUIREMENTS.md. R-F1-01/04/06, R-F3-01/02/03/04, D015/D020/D050. Lịch nghỉ, cấp phần giờ và ghi nhận trả giờ ở server/app.py, server/schemas.py và agent/enforcer.py. Ghi chú xin giờ dùng bảng riêng, gắn cùng lô khi offline ở agent/storage.py và agent/sync.py. Cửa sổ, cảnh báo và duyệt trên web ở agent/child_window.py, agent/runtime.py, agent/tray.py và dashboard/static/app.js.

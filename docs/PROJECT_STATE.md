@@ -1,5 +1,7 @@
 # Trạng thái dự án và điểm tiếp tục
 
+**2026-12-04 · Nhận diện ứng dụng từ VM và giảm giờ hôm nay.** Web lấy tên tệp và SHA-256 của ứng dụng ở phía trước trên máy đã ghép đôi. DNS dùng để lọc và đếm truy vấn. Điều khiển nhanh có giảm giờ dùng máy, quỹ giải trí chung hoặc riêng Trò chơi. Agent giới hạn theo số còn lại và máy chủ ghi số đã giảm theo ACK. Đã chạy bộ kiểm thử, Chrome và một ca giao thức HTTPS từ tài khoản thường trong VM bằng hồ sơ thử riêng. Sau khi người dùng xác nhận UAC, Codex đã cập nhật agent của hồ sơ VM đang dùng tại chỗ, xác nhận heartbeat hỗ trợ giảm giờ và gửi mã băm mới của Notepad. [Nhật ký kiểm chứng](IMPLEMENTATION_LOG.md)
+
 **2026-12-04.** Bộ cài 1.3.0 đã build. Hồ sơ mới mặc định 120/150 phút, có lịch nghỉ do ba mẹ chọn. App gửi số phút và lời nhắn, trình bày quỹ còn/tổng và giữ cảnh báo đến lần tray lấy trạng thái. Xem [nhật ký kiểm chứng](IMPLEMENTATION_LOG.md) và [hướng dẫn ghép lại khi máy cũ giữ giờ](CHILD_APP.md).
 
 **Cập nhật 2026-12-03 · R-P02/P063.** Codex sửa nhịp định kỳ trong agent/runtime.py thành 60 giây theo đồng hồ monotonic và kiểm tra policy giữa hai nhịp. Ca kiểm thử trong tests/agent/test_child_app.py kiểm tra các mốc gửi khi xử lý mạng mất 4 giây. Độ trễ áp dụng policy thực tế (R-F4-02) còn chờ đo trên VM.

@@ -147,7 +147,9 @@ def test_custom_add_time_custom_decline_reason_and_normal_command(lab):
     assert dev2['control_mode'] == 'unlock' and dev2['control_pending'] is False
 
 
-def test_purge_revoked_device_requires_revoke_cleans_data_and_restores_share(lab):
+def test_purge_revoked_device_requires_revoke_cleans_data_and_restores_share(lab, monkeypatch):
+    import server.app as server_app
+    from datetime import date, datetime as real_datetime, timedelta
     _, parent = lab
     child_id = child(parent)
     first, _ = enroll(parent, child_id)
@@ -159,6 +161,24 @@ def test_purge_revoked_device_requires_revoke_cleans_data_and_restores_share(lab
     assert parent.delete(f"/api/children/{other_child}/devices/{first['device_id']}/purge").status_code == 404
 
     parent.delete(f"{route}/devices/{first['device_id']}").raise_for_status()
+    # Cannot purge before delete_data ACK
+    assert parent.delete(f"{route}/devices/{first['device_id']}/purge").status_code == 409
+
+    del_cmd = next(c for c in parent.get(route + '/commands').json() if c['type'] == 'delete_data')
+    parent.post(
+        f"/api/device/commands/{del_cmd['id']}/ack",
+        json={'usage_date': date.today().isoformat(), 'quota_used_sec': 0},
+        headers=auth(first),
+    ).raise_for_status()
+    # Still retains same-day reserved budget until next local day
+    assert parent.delete(f"{route}/devices/{first['device_id']}/purge").status_code == 409
+
+    class NextDayDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.now(tz) + timedelta(days=1)
+
+    monkeypatch.setattr(server_app, 'datetime', NextDayDatetime)
     purged = parent.delete(f"{route}/devices/{first['device_id']}/purge")
     assert purged.status_code == 200 and purged.json()['purged'] is True
     assert parent.get(route + '/devices').json() == []
@@ -228,3 +248,136 @@ def test_task_two_way_flow_from_parent_assign_to_child_submit_and_reward(lab):
     messages = ' '.join(item['message'] for item in audits)
     assert 'Con đã báo hoàn thành nhiệm vụ' in messages
     assert 'Hoàn thành nhiệm vụ' in messages
+
+
+def test_heartbeat_syncs_observed_apps_to_parent_endpoint(lab):
+    _, parent = lab
+    first_child = child(parent)
+    second_child = parent.post('/api/children', json={'name': 'Other'}).json()['id']
+    device, _ = enroll(parent, first_child)
+    other_dev, _ = enroll(parent, second_child)
+
+    from datetime import date
+    today_iso = date.today().isoformat()
+    sha_a = 'a' * 64
+    sha_b = 'b' * 64
+    res = parent.post('/api/device/heartbeat', json={
+        'device_id': device['device_id'],
+        'policy_version': 1,
+        'status': 'active',
+        'quota_used_sec': 0,
+        'usage_date': today_iso,
+        'observed_apps': [
+            {'name': 'game.exe', 'sha256': sha_a, 'last_seen': 4102444800},
+            {'name': 'stale.exe', 'sha256': sha_b, 'last_seen': 1000},
+        ],
+    }, headers=auth(device))
+    assert res.status_code == 200
+
+    res2 = parent.post('/api/device/heartbeat', json={
+        'device_id': other_dev['device_id'],
+        'policy_version': 1,
+        'status': 'active',
+        'quota_used_sec': 0,
+        'usage_date': today_iso,
+        'observed_apps': [{'name': 'other.exe', 'sha256': sha_b}],
+    }, headers=auth(other_dev))
+    assert res2.status_code == 200
+
+    devices = parent.get(f'/api/children/{first_child}/devices').json()
+    expected_dev_name = devices[0]['name']
+    observed = parent.get(f'/api/children/{first_child}/apps/observed')
+    assert observed.status_code == 200
+    assert observed.json() == [{'name': 'game.exe', 'sha256': sha_a, 'devices': [expected_dev_name]}]
+
+    # Revoking device clears its observed apps
+    parent.delete(f"/api/children/{first_child}/devices/{device['device_id']}").raise_for_status()
+    assert parent.get(f'/api/children/{first_child}/apps/observed').json() == []
+
+
+def test_reduce_time_commands_update_normal_and_entertainment_reports_and_audit(lab):
+    _, parent = lab
+    child_id = child(parent)
+    device, _ = enroll(parent, child_id)
+    parent.put(f'/api/children/{child_id}/policy', json={
+        'entertainment_quota_sec': 1800,
+    }).raise_for_status()
+    from datetime import date
+    parent.post('/api/device/heartbeat', json={
+        'device_id': device['device_id'], 'policy_version': 1, 'status': 'active',
+        'quota_used_sec': 0, 'usage_date': date.today().isoformat(), 'time_reduction_supported': True,
+    }, headers=auth(device)).raise_for_status()
+
+    red_norm = parent.post(
+        f'/api/children/{child_id}/commands',
+        json={'device_id': device['device_id'], 'type': 'reduce_time', 'minutes': 10, 'target': 'normal', 'reason': 'Con chơi quá giờ'},
+        headers={'Idempotency-Key': 'reduce-normal-01'},
+    )
+    assert red_norm.status_code == 201
+    norm_id = red_norm.json()['payload']['id']
+
+    # Reusing idempotency key with changed target or reason must return 409
+    assert parent.post(
+        f'/api/children/{child_id}/commands',
+        json={'device_id': device['device_id'], 'type': 'reduce_time', 'minutes': 10, 'target': 'entertainment', 'reason': 'Con chơi quá giờ'},
+        headers={'Idempotency-Key': 'reduce-normal-01'},
+    ).status_code == 409
+
+    red_ent = parent.post(
+        f'/api/children/{child_id}/commands',
+        json={'device_id': device['device_id'], 'type': 'reduce_time', 'minutes': 5, 'target': 'entertainment'},
+        headers={'Idempotency-Key': 'reduce-ent-01'},
+    )
+    assert red_ent.status_code == 201
+    ent_id = red_ent.json()['payload']['id']
+
+    pending_rep = parent.get(f'/api/children/{child_id}/reports?days=1').json()
+    assert pending_rep['pending_reduced_seconds'] == 600
+    assert pending_rep['pending_entertainment_reduced_seconds'] == 300
+
+    # Agent reports actual applied_seconds (e.g. clamped to 180s for normal, full 300s for entertainment)
+    assert parent.post(f'/api/device/commands/{norm_id}/ack', json={'applied_seconds': 180}, headers=auth(device)).status_code == 200
+    assert parent.post(f'/api/device/commands/{ent_id}/ack', json={'applied_seconds': 300}, headers=auth(device)).status_code == 200
+
+    acked_rep = parent.get(f'/api/children/{child_id}/reports?days=1').json()
+    assert acked_rep['pending_reduced_seconds'] == 0
+    assert acked_rep['pending_entertainment_reduced_seconds'] == 0
+    assert acked_rep['extra_granted_seconds'] == -180
+    assert acked_rep['entertainment_today']['quota_sec'] == 1500
+    assert acked_rep['entertainment_today']['remaining_sec'] == 1500
+
+    audits_recent = parent.get(f'/api/children/{child_id}/audit/recent').json()
+    assert any('giảm' in a['message'] for a in audits_recent)
+    assert any('10 phút' in a['message'] and '3 phút' in a['message'] for a in audits_recent)
+    audits_full = parent.get(f'/api/children/{child_id}/audit').json()
+    assert any(a['action'] == 'command_reduce_time' for a in audits_full)
+    assert any(a['action'] == 'apply_reduce_time' and a['new']['applied_seconds'] == 180 for a in audits_full)
+
+
+def test_games_reduction_waits_for_compatible_agent_and_preserves_signed_request(lab):
+    from datetime import date
+
+    _, parent = lab
+    child_id = child(parent)
+    device, _ = enroll(parent, child_id)
+    device_id = device['device_id']
+    endpoint = f'/api/children/{child_id}/commands'
+    request = {'device_id': device_id, 'type': 'reduce_time', 'minutes': 4, 'target': 'games'}
+    headers = {'Idempotency-Key': 'game-reduction-01'}
+    assert parent.post(endpoint, json=request, headers=headers).status_code == 409
+    parent.post('/api/device/heartbeat', json={
+        'device_id': device_id, 'policy_version': 1, 'status': 'active',
+        'quota_used_sec': 0, 'usage_date': date.today().isoformat(), 'time_reduction_supported': True,
+    }, headers=auth(device)).raise_for_status()
+    created = parent.post(endpoint, json=request, headers=headers)
+    created.raise_for_status()
+    command_id = created.json()['payload']['id']
+    assert parent.get(f'/api/children/{child_id}/reports?days=1').json()['pending_games_reduced_seconds'] == 240
+    ack_path = f'/api/device/commands/{command_id}/ack'
+    assert parent.post(ack_path, json={}, headers=auth(device)).status_code == 422
+    parent.post(ack_path, json={'applied_seconds': 121}, headers=auth(device)).raise_for_status()
+    assert parent.post(endpoint, json=request, headers=headers).json() == created.json()
+    assert parent.get(endpoint).json()[0]['applied_seconds'] == 121
+    report = parent.get(f'/api/children/{child_id}/reports?days=1').json()
+    assert report['pending_games_reduced_seconds'] == 0
+    assert report['extra_granted_seconds'] == report['entertainment_extra_granted_seconds'] == 0

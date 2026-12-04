@@ -280,6 +280,31 @@ def test_only_replacement_gets_returned_quota_tomorrow(lab, pair_before_ack):
     assert allocation['weekday_sec'] == 7200 and allocation['weekend_sec'] == 9000
 
 
+def test_saving_app_group_during_replacement_preserves_offline_allocations(lab):
+    _, client = lab
+    cid = child(client)
+    old, _ = enroll(client, cid)
+    client.delete(f"/api/children/{cid}/devices/{old['device_id']}").raise_for_status()
+    new, _ = enroll(client, cid)
+    removal = next(c for c in client.get(f'/api/children/{cid}/commands').json() if c['type'] == 'delete_data')
+    client.post(f"/api/device/commands/{removal['id']}/ack", json={}, headers=auth(old)).raise_for_status()
+    allocation = client.get('/api/device/policy', headers=auth(new)).json()['payload']['allocation']
+
+    endpoint = f'/api/children/{cid}/policy'
+    current = client.get(endpoint).json()
+    policy = current['policy']
+    rules = [{'name': 'notepad.exe', 'sha256': 'a' * 64}]
+    policy['app_groups']['blocked']['apps'] = rules
+    saved = client.put(endpoint, json=policy, headers={'If-Match': f'"{current["version"]}"'})
+    assert saved.status_code == 200, saved.text
+
+    signed = client.get('/api/device/policy', headers=auth(new)).json()['payload']
+    assert signed['app_groups']['blocked']['apps'] == rules
+    assert signed['allocation'] == allocation
+    policy['weekday_quota_sec'] -= 60
+    assert client.put(endpoint, json=policy).status_code == 409
+
+
 def test_deletion_blocks_old_upload_and_supports_offline_cleanup(lab):
     app, client = lab
     child_id = child(client)

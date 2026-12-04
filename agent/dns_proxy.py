@@ -42,7 +42,7 @@ def matches(domain, rule):
 SAFESEARCH = {"www.google.com": "forcesafesearch.google.com", "google.com": "forcesafesearch.google.com", "www.google.com.vn": "forcesafesearch.google.com", "google.com.vn": "forcesafesearch.google.com", "www.bing.com": "strict.bing.com", "bing.com": "strict.bing.com", "www.youtube.com": "restrict.youtube.com", "youtube.com": "restrict.youtube.com", "m.youtube.com": "restrict.youtube.com", "youtubei.googleapis.com": "restrict.youtube.com"}
 DOH_ENDPOINTS = frozenset({"dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "dns.quad9.net", "dns.nextdns.io", "doh.opendns.com", "use-application-dns.net"})
 COMPANION_DOMAINS = {
-    "youtube.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com", "youtu.be", "youtube-nocookie.com", "yt3.ggpht.com"),
+    "youtube.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com", "youtube.googleapis.com", "youtu.be", "youtube-nocookie.com", "yt3.ggpht.com", "ggpht.com"),
     "youtubekids.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com", "yt3.ggpht.com"),
     "music.youtube.com": ("googlevideo.com", "ytimg.com", "youtubei.googleapis.com"),
     "facebook.com": ("fbcdn.net", "fbsbx.com"),

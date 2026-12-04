@@ -18,6 +18,16 @@ KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý �
 - **Báo cáo và minh bạch.** Xem hoạt động 7 ngày hoặc 4 tuần, ứng dụng và website dùng nhiều hoặc bị chặn, xuất CSV tuần hoặc in/lưu PDF. Con có thể xem thời gian còn lại và các thay đổi liên quan đến mình trong app Windows.
 - **Nhiều thiết bị và bảo mật tài khoản.** Ghép nhiều máy Windows cho một hồ sơ, chia trước phần giờ dùng khi mất mạng, thu hồi thiết bị và bật xác thực 2 bước cho tài khoản phụ huynh.
 
+### Chọn ứng dụng nằm trên máy của con
+
+1. Mở ứng dụng cần quản lý trên VM hoặc máy Windows đã ghép đôi. Giữ cửa sổ ứng dụng ở phía trước để KidSafe ghi nhận.
+2. Trên web, vào **Ứng dụng → Cấu hình** của đúng nhóm. Sau khi máy con đồng bộ, chọn tệp trong **Chọn ứng dụng từ máy của con**, bấm **Thêm vào nhóm** rồi **Lưu cấu hình nhóm**. Máy chủ chỉ nhận tên tệp và mã băm kèm mốc ghi nhận.
+3. Dùng **Lọc website** để quản lý YouTube và các tên miền khác. Báo cáo website đếm lượt truy vấn DNS. Nếu đưa Edge hoặc Chrome vào một nhóm ứng dụng, quỹ tính thời gian dùng trình duyệt ở phía trước, không tách riêng từng tab.
+
+### Giảm giờ hôm nay
+
+Vào **Điều khiển nhanh**, chọn máy, chọn **Giờ dùng máy** hoặc **Riêng nhóm Trò chơi**, nhập số phút rồi bấm **Giảm**. Nhóm Trò chơi cần dùng quỹ giải trí hoặc có hạn mức riêng. Lệnh giảm trừ tối đa phần giờ còn lại trong ngày, và web hiện số thực tế sau khi máy xác nhận. **Quỹ giải trí chung** áp dụng cho các nhóm dùng quỹ đó.
+
 ## 1. Tải KidSafe trên máy quản lý
 
 1. Tải mã nguồn bằng **Code → Download ZIP**, rồi giải nén. Nếu dùng Git, chạy `git clone https://github.com/anphong1411/KidSafe.git`. [Kho mã nguồn KidSafe](https://github.com/anphong1411/KidSafe)

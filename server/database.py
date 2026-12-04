@@ -40,11 +40,14 @@ class Database:
                                       "previous_weekday_sec": "INTEGER NOT NULL DEFAULT 0",
                                       "previous_weekend_sec": "INTEGER NOT NULL DEFAULT 0",
                                       "reported_policy_version": "INTEGER NOT NULL DEFAULT 0",
-                                      "status": "TEXT NOT NULL DEFAULT 'unknown'"},
+                                      "status": "TEXT NOT NULL DEFAULT 'unknown'",
+                                      "observed_apps": "TEXT NOT NULL DEFAULT '[]'",
+                                      "time_reduction_supported": "BOOLEAN NOT NULL DEFAULT 0"},
                          "child_tasks": {"submitted_at": "TEXT NOT NULL DEFAULT ''",
                                           "child_note_enc": "TEXT NOT NULL DEFAULT ''",
                                           "submitted_device_id": "TEXT"},
-                         "transfers": {"effective_date": "TEXT NOT NULL DEFAULT ''"}}
+                         "transfers": {"effective_date": "TEXT NOT NULL DEFAULT ''"},
+                         "commands": {"applied_seconds": "INTEGER"}}
             for table, columns in additions.items():
                 present = {row[1] for row in db.execute(text(f"PRAGMA table_info({table})"))}
                 for name, declaration in columns.items():

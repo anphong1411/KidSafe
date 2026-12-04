@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import queue
+import re
 import threading
 import time
 import uuid
@@ -23,7 +24,7 @@ from agent.browser_rules import apply_browser_rules, browser_domains, web_policy
 from agent.windows import flush_dns_cache, protect_secret, session_locked_for_pid, unprotect_secret, verify_tray_peer
 from agent.apps import AppMonitor, AppRules
 from agent.app_groups import AppGroups
-from agent.entertainment import BROWSER_EXECUTABLES, EntertainmentCounter, classify_web_domain
+from agent.entertainment import EntertainmentCounter
 
 
 class Runtime:
@@ -78,8 +79,6 @@ class Runtime:
         self.monitor_guard = threading.Lock()
         self.snapshot = {'stop': False, 'reason': None, 'warnings': []}
         self.command_notices = []
-        self.last_web_entertainment = None
-        self.entertainment_notice_day = None
         self.observation = {'locked': True, 'idle_seconds': 301}
         self._session_locked = False
         self._power_suspended = False
@@ -97,6 +96,7 @@ class Runtime:
             self.config['child_username'], AppRules(self.policy['app_mode'], self.policy['apps']),
             self.event, self.explain, on_usage=self.record_group_usage,
             group_block=self.group_block, explain_group=self.explain_group,
+            on_observed=self.record_observed_app,
         )
         with self.guard:
             self.apply_incoming()
@@ -104,7 +104,10 @@ class Runtime:
     def _entertainment_quota_today(self, day):
         app_groups = getattr(self, 'app_groups', None)
         base = app_groups.quota if app_groups is not None else self.policy.get('entertainment_quota_sec', 0)
-        return int(base) + int(self.store.get('entertainment_extra:' + day, 0))
+        extra = int(self.store.get('entertainment_extra:' + day, 0))
+        peer_delta = int(self.store.get('entertainment_peer_delta:' + day, 0))
+        reduced = int(self.store.get('entertainment_reduced:' + day, 0))
+        return max(0, int(base) + extra + peer_delta - reduced)
 
     def record_group_usage(self, name, digest, elapsed):
         if digest is None:
@@ -117,37 +120,32 @@ class Runtime:
                     elapsed, self.engine.trusted, self.policy['timezone'], group=group,
                     entertainment=self.app_groups.mode(group) == 'entertainment',
                 )
-                return
-            if name.casefold() in BROWSER_EXECUTABLES:
-                web_ent = getattr(self, 'last_web_entertainment', None)
-                if web_ent and (time.monotonic() - web_ent[0]) <= 300:
-                    day = self.engine.current_day().date().isoformat()
-                    ent_quota = self._entertainment_quota_today(day)
-                    was_exhausted = self.entertainment.exhausted(day, ent_quota)
-                    self.entertainment.record_interval(
-                        elapsed, self.engine.trusted, self.policy['timezone'], group=web_ent[1],
-                        entertainment=True,
-                    )
-                    if not was_exhausted and self.entertainment.exhausted(day, ent_quota):
-                        if getattr(self, 'entertainment_notice_day', None) != day:
-                            self.entertainment_notice_day = day
-                            if hasattr(self, 'command_notices'):
-                                self.command_notices.append(
-                                    'Em đã hết thời gian giải trí hôm nay. Trò chơi và trang xem video tạm khóa; em vẫn dùng máy làm việc khác trong thời gian còn lại nhé.'
-                                )
 
-    def is_entertainment_blocked(self, hostname):
+    def record_observed_app(self, name, digest):
+        if not name or not digest or len(digest) != 64:
+            return
+        if not re.fullmatch(r'[\w. ()\[\]-]+\.[eE][xX][eE]', name) or len(name) > 100:
+            return
+        digest = digest.lower()
+        if any(c not in '0123456789abcdef' for c in digest):
+            return
         with self.guard:
-            day = self.engine.current_day().date().isoformat()
-            if not self.entertainment.exhausted(day, self._entertainment_quota_today(day)):
-                return False
-            return classify_web_domain(hostname) in ('video', 'games')
+            if self.store.get('deletion_generation') is not None:
+                return
+            observed = dict(self.store.get('observed_apps') or {})
+            key = f'{name.casefold()}:{digest}'
+            observed[key] = {'name': name, 'sha256': digest, 'last_seen': int(self.engine.trusted)}
+            if len(observed) > 200:
+                ordered = sorted(observed.items(), key=lambda item: item[1].get('last_seen', 0), reverse=True)[:200]
+                observed = dict(ordered)
+            self.store.put('observed_apps', observed)
 
     def group_block(self, name, digest):
         with self.guard:
             day = self.engine.current_day().date().isoformat()
             return self.app_groups.block_notice(name, digest, self.engine.current_day(), self.entertainment,
-                                                entertainment_quota=self._entertainment_quota_today(day))
+                                                entertainment_quota=self._entertainment_quota_today(day),
+                                                games_reduction=self.store.get('games_reduced:' + day, 0))
 
     def event(self, kind, subject='', duration=0):
         # Windows filenames can contain URL punctuation; retain a safe app label,
@@ -186,6 +184,8 @@ class Runtime:
                     if shown_task not in seen_tasks:
                         self.store.put('shown_task_notices', [*seen_tasks[-199:], shown_task])
             self.engine.visible()
+            if getattr(self, 'resolver', None) and getattr(self, 'browser_rule_domains', None) is None:
+                self.sync_browser_rules(self.resolver.blocked)
 
     def status(self, *, consume=False):
         with self.guard:
@@ -236,8 +236,7 @@ class Runtime:
         if requested and server_request and server_request.get('ts') == requested['ts']:
             requested = {**requested, 'status': server_request['status'], 'reason': server_request.get('reason', '')}
         budget = self.engine.budget(day)
-        ent_extra = int(self.store.get('entertainment_extra:' + day, 0))
-        ent_quota = int(self.policy.get('entertainment_quota_sec', 0)) + ent_extra
+        ent_quota = self._entertainment_quota_today(day)
         return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, math.ceil(budget - normal)),
                 'budget_sec': int(budget), 'entertainment_quota_sec': ent_quota,
                 'entertainment_remaining_sec': max(0, int(ent_quota - entertainment_used)),
@@ -347,21 +346,10 @@ class Runtime:
 
     def dns_start(self):
         upstream = ('1.1.1.3', 53) if 'age_inappropriate' in self.policy.get('blocked_categories', []) else tuple(self.config['upstream'])
-        def on_dns_query(queried_domain, blocked):
-            self.event('blocked_domain' if blocked else 'domain_query', queried_domain)
-            if not blocked:
-                kind = classify_web_domain(queried_domain)
-                if kind in ('video', 'games'):
-                    with self.guard:
-                        self.last_web_entertainment = (time.monotonic(), kind)
-                elif kind == 'education':
-                    with self.guard:
-                        self.last_web_entertainment = None
         resolver = Resolver(self.policy['blocked_domains'], upstream,
                             safesearch=self.policy['safesearch'],
                             block_doh=self.config.get('block_doh', False),
-                            dynamic_block=self.is_entertainment_blocked,
-                            on_query=on_dns_query)
+                            on_query=lambda queried_domain, blocked: self.event('blocked_domain' if blocked else 'domain_query', queried_domain))
         self.resolver = resolver
         self.dns = DNSProxy(resolver).start()
         try:
@@ -435,11 +423,16 @@ class Runtime:
         with self.guard:
             normal, exception = self.engine.usage()
             day = self.engine.current_day().date().isoformat()
+            cutoff = int(self.engine.trusted) - 30 * 86400
+            observed = [item for item in (self.store.get('observed_apps') or {}).values() if int(item.get('last_seen', 0)) >= cutoff]
+            observed.sort(key=lambda item: item.get('last_seen', 0), reverse=True)
             return {'device_id': self.sync.credentials['device_id'],
                     'status': 'locked' if self._is_locked_now() or self.engine.reason() else ('idle' if self.observation['idle_seconds'] > 300 else 'active'),
                     'quota_used_sec': int(normal), 'exception_used_sec': int(exception),
                     'entertainment_used_sec': int(self.entertainment.used(day)),
                     'group_used_sec': {key: int(seconds) for key, seconds in self.entertainment.group_used(day).items()},
+                    'time_reduction_supported': True,
+                    'observed_apps': [{'name': item['name'], 'sha256': item['sha256'], 'last_seen': int(item.get('last_seen', int(self.engine.trusted)))} for item in observed[:200]],
                     'policy_version': self.policy['version'],
                     'usage_date': day}
 
@@ -468,7 +461,10 @@ class Runtime:
         rules = browser_domains(domains)
         if rules == getattr(self, 'browser_rule_domains', None):
             return
-        if apply_browser_rules(self.config['child_username'], rules, self._log):
+        applied = apply_browser_rules(self.config['child_username'], rules, self._log)
+        if applied is None:
+            return
+        if applied:
             self.browser_rules_revision = str(uuid.uuid4())
         self.browser_rule_domains = rules
 
@@ -553,7 +549,10 @@ class Runtime:
             if kind == 'time':
                 self.engine.sync_time(payload)
             elif kind == 'entertainment_usage':
-                self.entertainment.sync_peer_usage(*payload)
+                usage_day, peer_seconds, groups = payload[:3]
+                self.entertainment.sync_peer_usage(usage_day, peer_seconds, groups)
+                if len(payload) > 3:
+                    self.store.put('entertainment_peer_delta:' + usage_day, int(payload[3]))
             elif kind == 'sync_policy':
                 if getattr(self.sync, 'policy_wake', None) is None:
                     wake = getattr(self, 'policy_wake', None)
@@ -604,6 +603,17 @@ class Runtime:
                     reason = str(payload.get('reason') or '').strip()
                     label = 'giải trí ' if payload.get('target') == 'entertainment' else 'sử dụng '
                     self.command_notices.append(f'Ba mẹ đã cộng thêm {mins} phút {label}cho em.' + (f' Lý do: {reason}' if reason else ''))
+                elif applied and payload['type'] == 'reduce_time':
+                    applied_sec = (self.store.get('command_results') or {}).get(payload['id'], {}).get('applied_seconds', payload.get('seconds', 0))
+                    reason = str(payload.get('reason') or '').strip()
+                    label = {'entertainment': 'giải trí', 'games': 'chơi trò chơi'}.get(payload.get('target'), 'sử dụng')
+                    if applied_sec <= 0:
+                        self.command_notices.append(f'Máy chưa trừ giờ {label} theo yêu cầu của ba mẹ.' + (f' Lý do: {reason}' if reason else ''))
+                    else:
+                        mins, seconds = divmod(applied_sec, 60)
+                        duration = ' '.join(part for part in (f'{mins} phút' if mins else '', f'{seconds} giây' if seconds else '') if part)
+                        cap_note = ' (chạm mức còn lại hôm nay)' if applied_sec < payload.get('seconds', applied_sec) else ''
+                        self.command_notices.append(f'Ba mẹ đã giảm {duration} {label} hôm nay{cap_note}.' + (f' Lý do: {reason}' if reason else ''))
                 if payload['type'] == 'delete_data':
                     # Preserve only cleanup credentials until the server confirms ACK.
                     self.stop.set()

@@ -339,6 +339,8 @@ button.danger.primary:hover { background:#802d2d; }
 .quick-action-card .danger:hover { background:#f0d5ce; }
 .quick-action-card .add-time { background:#52634c; border-color:#52634c; }
 .quick-action-card .add-time:hover { background:#3d4e37; }
+.quick-time-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:100%; margin-top:auto; }
+.quick-time-actions button { margin-top:0; max-width:none; padding:10px 8px; font-size:14px; }
 .quick-explanation { margin:0; }
 .request-decision-controls { display:grid; gap:10px; min-width:min(100%, 340px); }
 .request-decision-controls label { gap:4px; font-size:13px; }
@@ -408,7 +410,7 @@ button.danger.primary:hover { background:#802d2d; }
 .group-editor legend { font-weight:650; padding:0 5px; }
 .group-editor p { margin:0; font-size:14px; }
 .group-editor textarea { min-height:80px; }
-.group-window, .group-members { display:grid; gap:8px; }
+.group-window, .group-members, .group-observed-picker { display:grid; gap:8px; }
 .group-days { display:flex; flex-wrap:wrap; gap:5px 12px; }
 .group-days label { gap:3px; min-height:36px; }
 .group-days input { margin:0; }

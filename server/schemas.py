@@ -110,7 +110,7 @@ class MoreTimeRequest(Strict):
 
 
 class AppRule(Strict):
-    name: str = Field(min_length=1, max_length=100, pattern=r"^[\w. -]+\.[eE][xX][eE]$")
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[\w. ()\[\]-]+\.[eE][xX][eE]$")
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
 
 
@@ -337,6 +337,10 @@ class EventBatch(Strict):
         return self
 
 
+class ObservedApp(AppRule):
+    last_seen: int | None = Field(default=None, ge=0)
+
+
 class Heartbeat(Strict):
     device_id: str
     status: Literal["active", "locked", "idle", "tray_unavailable"]
@@ -346,6 +350,8 @@ class Heartbeat(Strict):
     exception_used_sec: int = Field(default=0, ge=0, le=86400)
     entertainment_used_sec: int | None = Field(default=None, ge=0, le=86400)
     group_used_sec: GroupSeconds | None = None
+    observed_apps: list[ObservedApp] | None = Field(default=None, max_length=200)
+    time_reduction_supported: bool = False
 
 
 def _clean_reason(value):
@@ -373,16 +379,20 @@ class DeclineRequest(Strict):
 class CommandInput(Strict):
     reason: DecisionReason = ""
     device_id: str
-    type: Literal["lock", "unlock", "add_time", "normal"]
+    type: Literal["lock", "unlock", "add_time", "reduce_time", "normal"]
     minutes: int | None = Field(default=None, ge=1, le=1440)
-    target: Literal["normal", "entertainment"] = "normal"
+    target: Literal["normal", "entertainment", "games"] = "normal"
 
     @model_validator(mode="after")
     def valid_minutes_for_type(self):
-        if self.minutes is not None and self.type != "add_time":
-            raise ValueError("Chỉ lệnh cộng thêm giờ mới nhận số phút tùy chọn.")
-        if self.target != "normal" and self.type != "add_time":
-            raise ValueError("Chỉ lệnh cộng thêm giờ mới chọn được loại quỹ giờ.")
+        if self.minutes is not None and self.type not in ("add_time", "reduce_time"):
+            raise ValueError("Chỉ lệnh cộng hoặc giảm giờ mới nhận số phút tùy chọn.")
+        if self.target != "normal" and self.type not in ("add_time", "reduce_time"):
+            raise ValueError("Chỉ lệnh cộng hoặc giảm giờ mới chọn được loại quỹ giờ.")
+        if self.target == "games" and self.type != "reduce_time":
+            raise ValueError("Chỉ lệnh giảm giờ mới áp dụng riêng cho nhóm Trò chơi.")
+        if self.type == "reduce_time" and self.minutes is None:
+            raise ValueError("Nhập số phút muốn giảm.")
         return self
 
 
@@ -396,3 +406,4 @@ class TransferInput(Strict):
 class AckInput(Strict):
     usage_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     quota_used_sec: int | None = Field(default=None, ge=0, le=86400)
+    applied_seconds: int | None = Field(default=None, ge=0, le=86400)

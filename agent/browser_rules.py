@@ -7,6 +7,8 @@ from agent.dns_proxy import normalize_domain
 BROWSER_POLICY_PATHS = (
     r"Software\Policies\Microsoft\Edge",
     r"Software\Policies\Google\Chrome",
+    r"Software\Policies\BraveSoftware\Brave",
+    r"Software\Policies\CocCoc\Browser",
 )
 BROWSER_RULE_LIMIT = 1000
 _OWNER_NAME = "KidSafeOwner"
@@ -92,24 +94,28 @@ def apply_browser_rules(username, domains, log):
         sid, _, _ = win32security.LookupAccountName(None, username)
     except pywintypes.error as error:
         log(f"Could not resolve child account for browser rules: {error}")
-        return False
+        return None
     sid_string = win32security.ConvertSidToStringSid(sid)
     desired = {str(index): domain for index, domain in enumerate(domains, 1)}
     changed = False
+    succeeded = 0
     try:
         hive = winreg.OpenKey(winreg.HKEY_USERS, sid_string, 0, winreg.KEY_READ | winreg.KEY_WRITE)
     except FileNotFoundError:
-        return False
+        return None
     except OSError as error:
         log(f"Could not open child profile for browser rules: {error}")
-        return False
+        return None
     with hive:
         for path in BROWSER_POLICY_PATHS:
             try:
-                changed = _sync_browser_list(winreg, hive, path, desired) or changed
+                path_changed = _sync_browser_list(winreg, hive, path, desired)
+                if path_changed is not None:
+                    succeeded += 1
+                    changed = changed or path_changed
             except OSError as error:
                 log(f"Browser URLBlocklist update failed for {path}: {error}")
-    return changed
+    return changed if succeeded else None
 
 
 def _sync_browser_list(registry, hive, path, desired):
@@ -130,9 +136,9 @@ def _sync_browser_list(registry, hive, path, desired):
             try:
                 owner, _ = registry.QueryValueEx(key, _OWNER_NAME)
             except FileNotFoundError:
-                return False
+                return None
             if owner != _OWNER_VALUE:
-                return False
+                return None
             current = {}
             for index in range(registry.QueryInfoKey(key)[1]):
                 name, value, kind = registry.EnumValue(key, index)

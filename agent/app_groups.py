@@ -26,7 +26,7 @@ class AppGroups:
     def mode(self, key):
         return self.groups.get(key, {}).get('mode', 'entertainment' if key == 'games' else 'daily')
 
-    def block_notice(self, name, digest, now, counter, *, entertainment_quota=None):
+    def block_notice(self, name, digest, now, counter, *, entertainment_quota=None, games_reduction=0):
         matches = self.matches(name, digest)
         if 'blocked' in matches:
             matches = ('blocked',)
@@ -37,13 +37,15 @@ class AppGroups:
             group = self.groups.get(key, {})
             label = GROUP_NAMES[key]
             window = group.get('window')
+            reduction = games_reduction if key == 'games' else 0
             if key == 'blocked' or not group.get('enabled', True):
                 reason = f'Ứng dụng này thuộc nhóm «{label}» hiện đang được ba mẹ khóa.'
             elif window and (now.weekday() not in window['days'] or not window['start_minute'] <= minute < window['end_minute']):
                 reason = f'Ứng dụng này thuộc nhóm «{label}», hiện đang ngoài khung giờ cho phép.'
-            elif self.mode(key) == 'entertainment' and counter.exhausted(day, ent_quota):
-                reason = f'Em đã dùng hết giờ giải trí hôm nay nên nhóm «{label}» tạm khóa.'
-            elif self.mode(key) == 'custom' and counter.exhausted(day, group['quota_sec'], key):
+            elif self.mode(key) == 'entertainment' and counter.exhausted(day, max(0, ent_quota - reduction)):
+                reason = (f'Em đã dùng hết giờ cho phép của nhóm «{label}» hôm nay.' if reduction
+                          else f'Em đã dùng hết giờ giải trí hôm nay nên nhóm «{label}» tạm khóa.')
+            elif self.mode(key) == 'custom' and counter.exhausted(day, max(0, group['quota_sec'] - reduction), key):
                 reason = f'Em đã dùng hết thời gian cho phép của nhóm «{label}» hôm nay.'
             else:
                 continue

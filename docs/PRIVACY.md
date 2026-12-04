@@ -18,6 +18,8 @@ Trong D040, với sự kiện `unlock_request`, `duration_sec` ghi số giây tr
 
 Phụ huynh chọn tệp để trình duyệt tính SHA-256 tại chỗ. Policy lưu tên tệp, mã băm, chế độ, lịch và lời nhắn. Tệp và đường dẫn trên máy phụ huynh không được gửi lên server. Heartbeat thêm tổng giây theo nhóm và ngày, giữ cùng dữ liệu usage trong 90 ngày, chỉ chia sẻ tổng đã báo với agent của cùng hồ sơ. Dữ liệu nhóm được xóa cùng cache và usage. Sự kiện giữ bảy trường và chín loại.
 
+Khi trẻ mở ứng dụng đang chạy trên máy đã ghép đôi, agent chỉ ghi nhận tên tệp `.exe` ngắn, mã `sha256` và mốc `last_seen` trong `observed_apps` (không thu đường dẫn, tiêu đề cửa sổ, nội dung hay dòng lệnh) để phụ huynh chọn nhanh khi cấu hình nhóm ứng dụng (`R-F2-01`). Dữ liệu này giữ tối đa 30 ngày, giới hạn 200 mục gần nhất và bị xóa khi thu hồi thiết bị, xác nhận xóa dữ liệu hoặc xóa hồ sơ trẻ.
+
 ## D035 — Áp dụng quỹ giải trí
 
 Heartbeat trả tổng số giây đã báo của các máy khác cùng hồ sơ và ngày, không trả danh sách máy hoặc hoạt động. Agent giữ ảnh chụp tổng gần nhất theo ngày để áp dụng khi mất mạng. Lệnh xóa dọn dữ liệu này cùng cache. Sự kiện đóng ứng dụng dùng `blocked_app` hiện có.

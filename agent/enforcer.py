@@ -105,6 +105,35 @@ class Enforcer:
             return "quota_exhausted"
         return None
 
+    def _time_reduction(self, target, day, seconds):
+        if target == "normal":
+            return "reduced:" + day, min(seconds, max(0, int(self.budget(day) - self.usage(day)[0])))
+
+        key = ("games_reduced:" if target == "games" else "entertainment_reduced:") + day
+        peer = self.store.get("entertainment_peer_usage", {})
+        if peer.get("day") != day:
+            peer = {}
+        if target == "games":
+            group = self.policy.get("app_groups", {}).get("games", {})
+            mode = group.get("mode", "entertainment")
+            if not group.get("enabled", True) or mode not in ("custom", "entertainment"):
+                return key, 0
+            if mode == "custom":
+                used = self.store.get("app_group_usage", {}).get(day, {}).get("games", 0)
+                used += peer.get("groups", {}).get("games", 0)
+                left = group["quota_sec"] - used - self.store.get(key, 0)
+                return key, min(seconds, max(0, int(left)))
+
+        limits = [self.policy.get("entertainment_quota_sec", 0)]
+        limits.extend(self.policy[name] for name in ("weekday_quota_sec", "weekend_quota_sec") if name in self.policy)
+        allowance = (min(limits) + self.store.get("entertainment_extra:" + day, 0)
+                     + self.store.get("entertainment_peer_delta:" + day, 0)
+                     - self.store.get("entertainment_reduced:" + day, 0))
+        if target == "games":
+            allowance -= self.store.get(key, 0)
+        used = self.store.get("entertainment_usage", {}).get(day, 0) + peer.get("seconds", 0)
+        return key, min(seconds, max(0, int(allowance - used)))
+
     def tick(self, *, locked=False, idle_seconds=0):
         current = self.monotonic()
         elapsed = current - self.previous_mono
@@ -160,7 +189,7 @@ class Enforcer:
                 return False
             expires = datetime.fromisoformat(payload["expires_at"].replace("Z", "+00:00")).timestamp()
             issued = datetime.fromisoformat(payload["issued_at"].replace("Z", "+00:00")).timestamp()
-            if (expires <= self.trusted and payload["type"] not in ("delete_data", "reduce_budget")) or issued > self.trusted + 30:
+            if (expires <= self.trusted and payload["type"] not in ("delete_data", "reduce_budget", "reduce_time")) or issued > self.trusted + 30:
                 raise ValueError("Expired or future command")
             kind = payload["type"]
             if sequence <= last and kind in ("lock", "unlock", "normal"):
@@ -175,8 +204,8 @@ class Enforcer:
                 raise ValueError("Daily override must end within the local day")
             if not daily_override and kind == "unlock" and (type(seconds) is not int or not 0 < seconds <= 900):
                 raise ValueError("Grant must be at most 15 minutes")
-            if kind == "add_time" and (type(seconds) is not int or not 0 < seconds <= 86400):
-                raise ValueError("Added time must be between 1 second and 24 hours")
+            if kind in ("add_time", "reduce_time") and (type(seconds) is not int or not 0 < seconds <= 86400):
+                raise ValueError("Adjusted time must be between 1 second and 24 hours")
             if kind == "lock":
                 self.store.write(db, "forced_lock", True)
                 self.store.write(db, "override_until", 0)
@@ -204,6 +233,20 @@ class Enforcer:
                                      "requested_minutes": payload["requested_minutes"], "granted_minutes": seconds // 60,
                                      "target": target}
                     self.store.write(db, "applied_approvals", approvals)
+            elif kind == "reduce_time":
+                day = payload.get("day", self.current_day().date().isoformat())
+                datetime.strptime(day, "%Y-%m-%d")
+                target = payload.get("target", "normal")
+                if target not in ("normal", "entertainment", "games"):
+                    raise ValueError("Unknown time target")
+                delta = 0
+                if expires > self.trusted and day == self.current_day().date().isoformat():
+                    key, delta = self._time_reduction(target, day, seconds)
+                    if delta:
+                        self.store.write(db, key, self.store.get(key, 0) + delta)
+                results = dict(self.store.get("command_results") or {})
+                results[payload["id"]] = {"applied_seconds": delta}
+                self.store.write(db, "command_results", results)
             elif kind == "reduce_budget":
                 allocation = dict(self.store.get("allocation_limit") or self.policy["allocation"])
                 for key in ("weekday_sec", "weekend_sec"):

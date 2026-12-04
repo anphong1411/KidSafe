@@ -77,7 +77,7 @@ class AppMonitor:
     SHELL_NAMES = frozenset({"explorer.exe", "dwm.exe", "sihost.exe", "ctfmon.exe", "taskhostw.exe", "fontdrvhost.exe", "runtimebroker.exe", "applicationframehost.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "textinputhost.exe", "userinit.exe", "winlogon.exe"})
 
     def __init__(self, username, rules, emit, explain, *, processes=None, monotonic=time.monotonic,
-                 on_usage=None, group_block=None, explain_group=None):
+                 on_usage=None, group_block=None, explain_group=None, on_observed=None):
         import psutil
         self.username, self.rules, self.emit, self.explain = username.casefold(), rules, emit, explain
         self.processes = processes or (lambda: psutil.process_iter(["pid", "name", "username", "exe", "create_time"]))
@@ -85,6 +85,8 @@ class AppMonitor:
         self.on_usage = on_usage
         self.group_block = group_block
         self.explain_group = explain_group
+        self.on_observed = on_observed
+        self._observed = {}
         self.hasher = ExecutableHasher()
         self.foreground = None
         self.foreground_seconds = 0.0
@@ -132,6 +134,16 @@ class AppMonitor:
                 digest = None
                 if not self._shell(process, path):
                     digest = self.hasher.digest(path)
+                    if self.on_observed and digest and active and process.pid == foreground_pid:
+                        obs_key = (name.casefold(), digest.lower())
+                        now_obs = self.monotonic()
+                        last_obs = self._observed.get(obs_key)
+                        if last_obs is None or now_obs - last_obs >= 3600:
+                            if len(self._observed) >= 500:
+                                oldest = min(self._observed, key=self._observed.get)
+                                self._observed.pop(oldest, None)
+                            self._observed[obs_key] = now_obs
+                            self.on_observed(name, digest.lower())
                     group_notice = self.group_block(name, digest) if self.group_block else None
                     if group_notice or self.rules.blocked(name, digest):
                         def explain(subject):

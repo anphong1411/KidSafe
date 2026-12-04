@@ -74,7 +74,9 @@ class DeviceSync:
         if not response.get("deletion_pending") and type(peer_seconds) is int and peer_seconds >= 0:
             groups = response.get("group_other_sec", {})
             groups = {key: value for key, value in groups.items() if type(value) is int and value >= 0} if isinstance(groups, dict) else {}
-            self.incoming.put(("entertainment_usage", (snapshot["usage_date"], peer_seconds, groups)), timeout=2)
+            peer_delta = response.get("entertainment_peer_delta_sec", 0)
+            peer_delta = int(peer_delta) if type(peer_delta) is int else 0
+            self.incoming.put(("entertainment_usage", (snapshot["usage_date"], peer_seconds, groups, peer_delta)), timeout=2)
         for envelope in response.get("commands", []):
             self.incoming.put(("command", verify_command(envelope, self.public_key)), timeout=2)
         self.flush_pending(upload_events=not response.get("deletion_pending"))
@@ -84,14 +86,20 @@ class DeviceSync:
         # The network worker serializes fast sends with periodic uploads. A sealed
         # batch must finish under its original key even if a new request arrives.
         for command_id in self.store.get("pending_acks", []):
+            command_results = dict(self.store.get("command_results") or {})
+            ack_body = command_results.get(command_id) if isinstance(command_results.get(command_id), dict) else {}
             try:
-                self.call("POST", f"/api/device/commands/{command_id}/ack", {})
+                self.call("POST", f"/api/device/commands/{command_id}/ack", ack_body)
             except HTTPFailure as error:
                 if error.status != 404:
                     raise
                 # The server no longer tracks this command (e.g. after retention).
             with self.store.transaction() as db:
                 self.store.write(db, "pending_acks", [value for value in self.store.get("pending_acks", []) if value != command_id])
+                command_results = dict(self.store.get("command_results") or {})
+                if command_id in command_results:
+                    command_results.pop(command_id, None)
+                    self.store.write(db, "command_results", command_results)
         while upload_events and not self.stop_event.is_set() and self.store.get('deletion_generation') is None:
             batch = self.store.batch(include_notes=True, requests_only=requests_only)
             if not batch:

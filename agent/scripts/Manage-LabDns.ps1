@@ -17,7 +17,7 @@ if ($Action -eq 'Apply') {
     foreach ($adapter in $adapters) {
         $adapterGuid = [guid]$adapter.InterfaceGuid
         $v6Binding = try { Get-NetAdapterBinding -Name $adapter.Name -ComponentID 'ms_tcpip6' -ErrorAction SilentlyContinue } catch { $null }
-        $families = if ($SkipIPv6 -or ($v6Binding -and -not $v6Binding.Enabled)) { @('IPv4') } else { @('IPv4', 'IPv6') }
+        $families = if ($v6Binding -and -not $v6Binding.Enabled) { @('IPv4') } else { @('IPv4', 'IPv6') }
         foreach ($family in $families) {
             $setting = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily $family -ErrorAction SilentlyContinue
             if (-not $setting) { continue }

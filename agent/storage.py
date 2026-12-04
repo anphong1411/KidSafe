@@ -165,9 +165,15 @@ class Store:
             if (self.get('time_request') or {}).get('created', cutoff) < cutoff:
                 db.execute("DELETE FROM state WHERE key='time_request'")
             db.execute("DELETE FROM usage WHERE day<?", (cutoff_day,))
-            for key, in db.execute("SELECT key FROM state WHERE key LIKE 'extra:%' OR key LIKE 'reduced:%'").fetchall():
+            for key, in db.execute("SELECT key FROM state WHERE key LIKE 'extra:%' OR key LIKE 'reduced:%' OR key LIKE 'entertainment_extra:%' OR key LIKE 'entertainment_reduced:%' OR key LIKE 'entertainment_peer_delta:%' OR key LIKE 'games_reduced:%'").fetchall():
                 if key.split(':', 1)[1] < cutoff_day:
                     db.execute('DELETE FROM state WHERE key=?', (key,))
+            observed_cutoff = int((time.time() if now is None else now) - 30 * 86400)
+            observed = self.get('observed_apps')
+            if isinstance(observed, dict):
+                kept = {k: v for k, v in observed.items() if v.get('last_seen', observed_cutoff) >= observed_cutoff}
+                if len(kept) != len(observed):
+                    self.write(db, 'observed_apps', kept)
 
     def clock_audit(self, trusted_time, local_time):
         """Purpose-limited local security metadata, not a tenth activity event type."""
