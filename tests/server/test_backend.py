@@ -52,10 +52,15 @@ def event(device, **changes):
             'policy_id': device['policy']['payload']['policy_id'], **changes}
 
 
-def test_password_scrypt_and_minimum():
+def test_password_argon2id_and_minimum():
+    import hashlib, secrets as _secrets
     hashed = password_hash('1234567890')
-    assert hashed.startswith('scrypt$') and password_verify('1234567890', hashed)
+    assert hashed.startswith('$argon2id$') and password_verify('1234567890', hashed)
     assert not password_verify('incorrect', hashed)
+    salt = _secrets.token_bytes(16)
+    legacy = f"scrypt$16384$8$1${salt.hex()}${hashlib.scrypt(b'1234567890', salt=salt, n=16384, r=8, p=1, dklen=32).hex()}"
+    assert password_verify('1234567890', legacy)
+    assert not password_verify('incorrect', legacy)
     with pytest.raises(ValueError):
         password_hash('short')
 

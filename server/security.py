@@ -6,6 +6,8 @@ import secrets
 import struct
 import time
 from urllib.parse import quote
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -19,21 +21,40 @@ def secret() -> str:
     return secrets.token_urlsafe(32)
 
 
+_ARGON2 = PasswordHasher(type=Type.ID)
+
+
 def password_hash(password: str) -> str:
     if len(password) < 10 or len(password) > 1024:
         raise ValueError("Password must contain 10–1024 characters")
-    salt = secrets.token_bytes(16)
-    result = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
-    return f"scrypt$16384$8$1${salt.hex()}${result.hex()}"
+    return _ARGON2.hash(password)
 
 
 def password_verify(password: str, encoded: str) -> bool:
-    try:
-        _, n, r, p, salt, expected = encoded.split("$")
-        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p), dklen=32)
-        return hmac.compare_digest(actual.hex(), expected)
-    except (ValueError, TypeError):
+    if not isinstance(password, str) or not isinstance(encoded, str):
         return False
+    if encoded.startswith("$argon2id$"):
+        try:
+            return _ARGON2.verify(encoded, password)
+        except (VerifyMismatchError, InvalidHashError, VerificationError, TypeError, ValueError):
+            return False
+    if encoded.startswith("scrypt$"):
+        try:
+            _, n, r, p, salt, expected = encoded.split("$")
+            actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p), dklen=32)
+            return hmac.compare_digest(actual.hex(), expected)
+        except (ValueError, TypeError):
+            return False
+    return False
+
+
+def password_needs_rehash(encoded: str) -> bool:
+    if not isinstance(encoded, str) or not encoded.startswith("$argon2id$"):
+        return True
+    try:
+        return _ARGON2.check_needs_rehash(encoded)
+    except (InvalidHashError, TypeError, ValueError):
+        return True
 
 
 def canonical(payload: dict) -> bytes:

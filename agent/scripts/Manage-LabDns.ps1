@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory)][ValidateSet('Apply', 'Restore')][string]$Action,
     [Parameter(Mandatory)][string]$Snapshot,
     [Parameter(Mandatory)][string]$InterfaceIndices,
-    [switch]$SkipIPv6
+    [switch]$SkipIPv6,
+    [switch]$LockFirewallPort53,
+    [string]$ServiceProgram = ''
 )
 $ErrorActionPreference = 'Stop'
 $snapshotPath = [IO.Path]::GetFullPath($Snapshot)
@@ -30,13 +32,27 @@ if ($Action -eq 'Apply') {
     # Persist before the first mutation so kill/restart can restore safely.
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($snapshotPath)) | Out-Null
     $temporaryPath = $snapshotPath + '.new'
-    [IO.File]::WriteAllText($temporaryPath, (@{Version=1; Adapters=$entries} | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($temporaryPath, (@{Version=1; Adapters=$entries; LockPort53=$LockFirewallPort53.IsPresent} | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $temporaryPath -Destination $snapshotPath
     try {
         foreach ($entry in $entries) {
             $setting = Get-DnsClientServerAddress -InterfaceIndex $entry.InterfaceIndex -AddressFamily $entry.AddressFamily
             $loopback = if ($entry.AddressFamily -eq 'IPv4') { '127.0.0.1' } else { '::1' }
             $setting | Set-DnsClientServerAddress -ServerAddresses @($loopback) -ErrorAction Stop
+        }
+        if ($LockFirewallPort53) {
+            foreach ($proto in @('UDP', 'TCP')) {
+                $ruleName = "KidSafe Block Outbound DNS $proto"
+                Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-FirewallRule -ErrorAction SilentlyContinue
+                New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Action Block -Protocol $proto -RemotePort 53 -RemoteAddress Any -ErrorAction Stop | Out-Null
+            }
+            if ($ServiceProgram) {
+                foreach ($proto in @('UDP', 'TCP')) {
+                    $allowName = "KidSafe Allow Service DNS $proto"
+                    Get-NetFirewallRule -DisplayName $allowName -ErrorAction SilentlyContinue | Remove-FirewallRule -ErrorAction SilentlyContinue
+                    New-NetFirewallRule -DisplayName $allowName -Direction Outbound -Action Allow -Protocol $proto -RemotePort 53 -Program $ServiceProgram -ErrorAction Stop | Out-Null
+                }
+            }
         }
         Clear-DnsClientCache
     } catch {
@@ -56,6 +72,9 @@ if ($Action -eq 'Apply') {
         } else {
             $setting | Set-DnsClientServerAddress -ResetServerAddresses -ErrorAction Stop
         }
+    }
+    foreach ($ruleName in @('KidSafe Block Outbound DNS UDP', 'KidSafe Block Outbound DNS TCP', 'KidSafe Allow Service DNS UDP', 'KidSafe Allow Service DNS TCP')) {
+        Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
     }
     Clear-DnsClientCache
     Remove-Item -LiteralPath $snapshotPath

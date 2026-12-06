@@ -1,0 +1,61 @@
+domain,category,in_50_set,expected_policy_6_11,expected_all_block_test,source_note
+khanacademy.org,education,true,allow,allow,Public non-profit education platform
+wikipedia.org,education,true,allow,allow,Public encyclopedia
+wikibooks.org,education,true,allow,allow,Public open textbooks
+britannica.com,education,true,allow,allow,Reference encyclopedia
+nasa.gov,education,true,allow,allow,Public science agency
+science.nasa.gov,education,true,allow,allow,Public science portal subdomain
+noaa.gov,education,true,allow,allow,Public weather and ocean science
+si.edu,education,true,allow,allow,Smithsonian educational portal
+loc.gov,education,true,allow,allow,Library of Congress
+mit.edu,education,true,allow,allow,University portal
+ocw.mit.edu,education,true,allow,allow,OpenCourseWare subdomain
+scratch.mit.edu,education,true,allow,allow,Children coding platform
+code.org,education,true,allow,allow,Computer science education
+python.org,education,true,allow,allow,Programming documentation
+geogebra.org,education,true,allow,allow,Mathematics learning tool
+pbskids.org,education,true,allow,allow,Children educational media
+duolingo.com,education,true,allow,allow,Language learning platform
+cambridge.org,education,true,allow,allow,Dictionary and academic reference
+merriam-webster.com,education,true,allow,allow,Public dictionary
+coursera.org,education,true,allow,allow,Online courses platform
+youtubekids.com,entertainment,true,allow,block,Child-oriented video platform
+pbs.org,entertainment,true,allow,block,Public broadcasting
+nationalgeographickids.com,entertainment,true,allow,block,Children discovery entertainment
+nick.com,entertainment,true,allow,block,Children entertainment network
+cartoonnetwork.com,entertainment,true,allow,block,Animated entertainment
+disney.com,entertainment,true,allow,block,Family entertainment
+lego.com,entertainment,true,allow,block,Toy and creative portal
+cbbc.co.uk,entertainment,true,allow,block,Children public broadcasting
+sesameworkshop.org,entertainment,true,allow,block,Educational entertainment
+boomerang.com,entertainment,true,allow,block,Animated entertainment
+facebook.com,social,true,allow,block,Social network
+instagram.com,social,true,allow,block,Social media
+tiktok.com,social,true,allow,block,Short video social platform
+snapchat.com,social,true,allow,block,Messaging social platform
+x.com,social,true,allow,block,Microblogging social platform
+threads.net,social,true,allow,block,Social media
+reddit.com,social,true,allow,block,Community forum
+discord.com,social,true,allow,block,Chat and community platform
+roblox.com,games,true,allow,block,Online gaming platform
+minecraft.net,games,true,allow,block,Sandbox game portal
+chess.com,games,true,allow,block,Online chess games
+lichess.org,games,true,allow,block,Open-source chess games
+poki.com,games,true,allow,block,Browser games portal
+coolmathgames.com,games,true,allow,block,Puzzle and math games
+store.steampowered.com,games,true,allow,block,PC game storefront
+dns.google,doh_endpoint,false,block_when_doh,block,Public DoH resolver endpoint
+cloudflare-dns.com,doh_endpoint,false,block_when_doh,block,Cloudflare DoH endpoint
+mozilla.cloudflare-dns.com,doh_endpoint,false,block_when_doh,block,Mozilla DoH endpoint
+dns.quad9.net,doh_endpoint,false,block_when_doh,block,Quad9 DoH endpoint
+use-application-dns.net,doh_endpoint,false,block_when_doh,block,Mozilla DoH canary domain
+blocked-test-01.example,simulated_block,true,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-02.example,simulated_block,true,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-03.example,simulated_block,true,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-04.example,simulated_block,true,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-05.example,simulated_block,true,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-06.example,simulated_block,false,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-07.example,simulated_block,false,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-08.example,simulated_block,false,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-09.example,simulated_block,false,block,block,RFC 2606 safe synthetic blocked domain
+blocked-test-10.example,simulated_block,false,block,block,RFC 2606 safe synthetic blocked domain

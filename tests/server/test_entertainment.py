@@ -166,3 +166,29 @@ def test_upgrade_bumps_signed_policy_once_and_audits_the_system_change(lab, lega
         assert client.get(f'/api/children/{cid}/policy').json()['version'] == version + 1
     finally:
         upgraded.state.database.engine.dispose()
+
+
+def test_multi_device_offline_group_and_entertainment_allocations_do_not_exceed_child_quota(lab):
+    _, client = lab
+    cid = child(client)
+    route = f'/api/children/{cid}/policy'
+    policy = client.get(route).json()['policy']
+    policy['entertainment_quota_sec'] = 2700
+    policy['app_groups']['video'].update(mode='custom', quota_sec=901, apps=[{'name': 'video.exe', 'sha256': 'a' * 64}])
+    client.put(route, json=policy).raise_for_status()
+
+    dev1, _ = enroll(client, cid)
+    dev2, _ = enroll(client, cid)
+    # Split total weekday quota 3600 / 3600 between both devices
+    client.post(f'/api/children/{cid}/budget-transfers', json={
+        'donor_id': dev1['device_id'], 'recipient_id': dev2['device_id'],
+        'weekday_sec': 3600, 'weekend_sec': 4500,
+    }).raise_for_status()
+    commands = client.get(f'/api/children/{cid}/commands').json()
+    transfer_cmd = next(c for c in commands if c['type'] == 'reduce_budget')
+    client.post(f"/api/device/commands/{transfer_cmd['id']}/ack", json={}, headers=auth(dev1)).raise_for_status()
+
+    a1 = client.get('/api/device/policy', headers=auth(dev1)).json()['payload']['allocation']
+    a2 = client.get('/api/device/policy', headers=auth(dev2)).json()['payload']['allocation']
+    assert a1['entertainment_sec'] + a2['entertainment_sec'] == 2700
+    assert a1['group_sec']['video'] + a2['group_sec']['video'] == 901

@@ -5,7 +5,7 @@
 | Dữ liệu | Mục đích | Ai xem | Thời hạn |
 | --- | --- | --- | --- |
 | Lời nhắn con chủ động gửi cùng số phút xin (tùy chọn, tối đa 200 ký tự) | Giúp ba mẹ hiểu lý do trước khi duyệt | Gia đình có quyền xem hồ sơ con, lịch sử trong app chỉ hiện lời xin của máy gửi | Tối đa 90 ngày, xóa cùng hồ sơ. Máy lưu tạm khi offline, server mã hóa lời nhắn. Lời nhắn nằm ngoài lược đồ sự kiện hoạt động |
-| Hồ sơ con, thiết bị, thời điểm lời xin, quyết định đồng ý hoặc từ chối, lý do chọn sẵn nếu có | Ghép đúng phản hồi với lời xin, tránh cộng giờ lặp và cho gia đình xem lại | Người được phép xem báo cáo của con. Trong app Windows, lịch sử lời xin chỉ hiện cho máy đã gửi | Tối đa 90 ngày kể từ lời xin, xóa cùng hồ sơ |
+| Hồ sơ con, thiết bị, thời điểm lời xin, quyết định đồng ý hoặc từ chối, lý do phản hồi (chọn sẵn hoặc tự nhập, mã hóa AES-GCM) | Ghép đúng phản hồi với lời xin, tránh cộng giờ lặp và cho gia đình xem lại | Người được phép xem báo cáo của con. Trong app Windows, lịch sử lời xin chỉ hiện cho máy đã gửi | Tối đa 90 ngày kể từ lời xin, xóa cùng hồ sơ |
 | Thời điểm của lời xin đã thông báo trên máy con | Giúp tray ghi nhớ phản hồi đã gửi thông báo | Service KidSafe trên máy con | Tối đa 90 ngày, xóa khi agent nhận lệnh xóa dữ liệu |
 
 ## D050 — Giao diện trong app Windows
@@ -56,17 +56,18 @@ Chỉ có `app_start`, `app_stop`, `domain_query`, `blocked_app`, `blocked_domai
 
 ## Dữ liệu chức năng thật
 
-D049 bổ sung `accounts.display_name_enc`: tên phụ huynh dùng để hiển thị tên tài khoản, mã hóa AES-GCM; API chỉ trả tên cho chính chủ tài khoản. Giữ cùng vòng đời tài khoản, không áp retention sự kiện 90 ngày. Người vận hành máy chủ giữ trách nhiệm với bản sao lưu. Đăng ký không tự tạo hồ sơ trẻ hoặc cấp quyền quản trị; mật khẩu chỉ lưu scrypt, không ghi vào audit.
+D049 bổ sung `accounts.display_name_enc`: tên phụ huynh dùng để hiển thị tên tài khoản, mã hóa AES-GCM; API chỉ trả tên cho chính chủ tài khoản. Giữ cùng vòng đời tài khoản, không áp retention sự kiện 90 ngày. Người vận hành máy chủ giữ trách nhiệm với bản sao lưu. Đăng ký không tự tạo hồ sơ trẻ hoặc cấp quyền quản trị; mật khẩu chỉ lưu Argon2id (tương thích ngược nâng cấp `scrypt$` cũ), không ghi vào audit.
 
 | Bảng/trường | Mục đích/bảo vệ | Thời hạn | Ai tiếp cận |
 | --- | --- | --- | --- |
-| accounts: id, username, password, role, child_id, failures, locked_until | Đăng nhập/ownership/khóa sai 5 lần trong 15 phút; password là scrypt salt riêng | Đến xóa tài khoản; child-view bị xóa khi xóa trẻ | Auth; account xem tên/vai trò; parent tạo account con; admin |
+| accounts: id, username, password, role, child_id, failures, locked_until | Đăng nhập/ownership/khóa sai 5 lần trong 15 phút; password băm Argon2id salt riêng | Đến xóa tài khoản; child-view bị xóa khi xóa trẻ | Auth; account xem tên/vai trò; parent tạo account con; admin |
 | children: id, parent_id, name_enc, policy, version, deleted | Hồ sơ, policy hiện tại, dấu xóa; tên AES-GCM; không thu ngày sinh | Đến xóa. Sau xóa chỉ ID/liên kết parent/dấu xóa phục vụ ACK và chống nhập lại | Parent/child-view đúng trẻ, admin; agent nhận policy riêng |
 | sessions: token_hash, account_id, csrf_hash, expires | Phiên và CSRF, chỉ lưu SHA-256 verifier | 12 giờ; logout xóa; tác vụ dọn hết hạn | Auth, không hiển thị bí mật |
 | enrollments: code_hash, child_id, expires, consent_at, consent_ip | Mã 8 ký tự một lần/10 phút, đồng ý cha mẹ; IP AES-GCM | Dùng xong xóa, hết hạn tác vụ dọn; audit consent tối đa 90 ngày | Parent thấy mã tạm; auth kiểm verifier |
 | devices: id, child_id, fingerprint_hash, name_enc, revoked, deleted_ack | Ghép, thu hồi, trạng thái xóa; fingerprint SHA-256, tên AES-GCM | Đến gỡ/xóa; fingerprint thay tombstone không chứa fingerprint sau ACK. ID/dấu xóa tối thiểu còn để chống nhập lại | Parent/child-view đúng trẻ thấy tên/trạng thái, không thấy verifier; admin/auth |
 | devices: weekday_sec, weekend_sec, allocation_effective_date, previous_weekday_sec, previous_weekend_sec, sequence | Quyền offline đã chia, thứ tự lệnh, tránh cấp trùng | Trạng thái hiệu lực qua reboot; sau ACK gỡ máy vẫn giữ phần ngày hiện tại để không cấp lại giờ đã dùng; ngày sau về 0 | Parent/child-view đúng trẻ, agent của máy |
-| devices: last_seen, reported_policy_version, status, usage | Lần báo/phiên bản thực báo, normal/exception theo ngày; max chống retry đếm lại | Bộ đếm 90 ngày dạng ngày, tác vụ dọn; xóa trẻ làm rỗng và bỏ lần báo ngay | Parent/child-view đúng trẻ; admin |
+| devices: last_seen, reported_policy_version, status, usage, observed_apps | Lần báo/phiên bản thực báo, normal/exception/nhóm theo ngày; `observed_apps` lưu tên `.exe` + SHA-256 + `last_seen` để chọn app nhanh | Bộ đếm 90 ngày, `observed_apps` 30 ngày (tối đa 200 mục); xóa ngay khi thu hồi/gỡ hoặc xóa trẻ | Parent/child-view đúng trẻ; admin |
+| child_tasks: id, child_id, title_enc, note_enc, reward_minutes, status, child_note_enc, submitted_device_id, created_at, submitted_at, completed_at | Nhiệm vụ thưởng giờ do phụ huynh giao và ghi chú hoàn thành của con; tiêu đề và ghi chú mã hóa AES-GCM | Tối đa 90 ngày theo `created_at` (tác vụ dọn định kỳ), xóa ngay khi xóa hồ sơ trẻ | Parent/child-view đúng trẻ; tray đã ghép đôi của trẻ |
 | device_tokens: token_hash, device_id, kind, expires | Access 15 phút, refresh 30 ngày, ràng máy, chỉ hash; thu hồi chặn truy cập thường | Access hết hạn dọn. Refresh hết hạn không vào chức năng thường; verifier giữ đến ACK xóa để máy offline dài ngày còn nhận lệnh xóa. Sau ACK không refresh, hash hết hạn dọn | Auth/agent; không dashboard/log |
 | commands: id, device_id, child_id, key, payload, ack, created | Lệnh/thứ tự/hạn/idempotency/ACK; cộng giờ một thiết bị/ngày, không nhân ngoại lệ | 90 ngày; delete_data/reduce_budget chưa ACK giữ bền vững | Parent/child-view đúng trẻ; agent của máy |
 | transfers: id, child_id, donor_id, recipient_id, weekday_sec, weekend_sec, effective_date, applied | Chuyển/trả phần chia sau donor lưu giảm và ACK, hiệu lực ngày sau | Chờ hoàn tất; đã áp xóa khi lệnh liên quan hết retention | Hệ thống; parent xem allocation/lệnh |
@@ -91,10 +92,10 @@ Gói source không có dữ liệu runtime hoặc credentials. `scripts/package_
 
 - **KidSafe xem gì?** Tên ứng dụng, tên trang web tối thiểu và thời gian dùng để em và bố mẹ sắp xếp học/chơi/nghỉ. Không đọc chat, nghe âm thanh, chụp màn hình hoặc ghi chữ em gõ.
 - **Em biết đang chạy thế nào?** Có biểu tượng và lời giải thích khi chặn. Không hiện được biểu tượng thì agent phải dừng; điều này còn cần được thử trên máy nghiệm thu.
-- **Em xem được không?** Tài khoản của em xem “Hôm nay em đã dùng gì”, thời lượng/app/miền và các thay đổi liên quan; có thể xin thêm giờ, không sửa quy tắc hoặc xem trẻ khác.
+- **Em xem được không?** Cửa sổ “Hôm nay của em” trên ứng dụng Windows đã ghép đôi giúp em xem thời gian còn lại, quỹ giải trí, hoạt động/thay đổi liên quan và gửi lời xin thêm 5/10/15 phút hoặc đánh dấu hoàn thành nhiệm vụ; không cần tài khoản web riêng, không sửa quy tắc hoặc xem trẻ khác (trang `/child` chỉ giữ để phụ huynh xem trước và tương thích cũ).
 - **Lưu đâu, bao lâu?** Server mạng nhà/lab và bộ nhớ chờ máy em. Hoạt động tối đa 90 ngày. Bố mẹ có thể xóa sớm; máy mất mạng phải kết nối và xác nhận trước khi nói đã xóa xong.
 - **Mất mạng thì sao?** Giữ lịch và phần giờ đã chia, kể cả sau 3 ngày; không tự thêm giờ. Chuyển phần giờ cần máy trả xác nhận và có hiệu lực ngày sau để tránh cấp trùng.
-- **Mở khóa khác cộng giờ thế nào?** Mở khóa tối đa 15 phút dù ngoài lịch/hết quota; giờ ngoại lệ ghi riêng, hết hạn về quy tắc cũ. Khóa ngay hủy ngoại lệ. Cộng 15 tăng quỹ chung và giữ lịch. App/website đang chặn vẫn chặn. Gần hết giờ có lời nhắc lưu bài và nút xin thêm giờ.
+- **Mở khóa khác cộng giờ thế nào?** Mở khóa tạm thời bỏ qua lịch/hạn mức cho đến khi bố mẹ bấm **Khóa máy ngay** hoặc đến nửa đêm theo múi giờ hồ sơ; giờ ngoại lệ được ghi riêng, hết hạn hoặc khi khóa lại sẽ quay về quy tắc cũ. Cộng giờ tăng quỹ chung và giữ nguyên lịch. App/website đang chặn vẫn luôn bị chặn. Gần hết giờ có lời nhắc lưu bài và nút xin thêm giờ. Khi gỡ ứng dụng khỏi máy của em, hệ thống yêu cầu mật khẩu của bố mẹ và ghi nhận vào nhật ký kiểm toán.
 
 ## Bộ lọc website 1.2.0
 

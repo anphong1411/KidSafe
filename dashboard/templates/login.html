@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ 'Tạo tài khoản' if register else 'Đăng nhập' }} · KidSafe</title>
-  {% if register %}<meta name="signup-csrf" content="{{ signup_csrf }}">{% endif %}
+  {% if register %}<meta name="signup-csrf" content="{{ signup_csrf }}">{% elif login_csrf %}<meta name="login-csrf" content="{{ login_csrf }}">{% endif %}
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/login.css">
   <script src="/static/auth.js" defer></script>

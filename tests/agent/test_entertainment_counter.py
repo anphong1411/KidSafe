@@ -173,3 +173,29 @@ def test_browser_does_not_infer_entertainment_usage_without_explicit_app_rule(tm
     assert not hasattr(runtime, 'is_entertainment_blocked')
     assert not runtime.command_notices
     runtime.store.close()
+
+
+def test_offline_device_cap_blocks_entertainment_and_custom_group_without_peer_sync(tmp_path):
+    runtime = Runtime.__new__(Runtime)
+    runtime.guard = RLock()
+    runtime.store = Store(tmp_path / 'split.db')
+    runtime.entertainment = EntertainmentCounter(runtime.store)
+    current = datetime(2026, 11, 5, 20, tzinfo=timezone.utc)
+    runtime.engine = SimpleNamespace(current_day=lambda: current, trusted=current.timestamp())
+    runtime.policy = dict(
+        timezone='UTC',
+        entertainment_quota_sec=10,
+        weekday_quota_sec=600,
+        weekend_quota_sec=600,
+        allocation={'weekday_sec': 300, 'weekend_sec': 300, 'entertainment_sec': 4, 'group_sec': {'video': 3}},
+        app_groups={
+            'games': {'mode': 'entertainment', 'apps': [{'name': 'game.exe', 'sha256': '1' * 64}]},
+            'video': {'mode': 'custom', 'quota_sec': 8, 'apps': [{'name': 'video.exe', 'sha256': '2' * 64}]},
+        },
+    )
+    runtime.app_groups = AppGroups(runtime.policy)
+    runtime.record_group_usage('game.exe', '1' * 64, 4)
+    runtime.record_group_usage('video.exe', '2' * 64, 3)
+    assert runtime.group_block('game.exe', '1' * 64) is not None
+    assert runtime.group_block('video.exe', '2' * 64) is not None
+    runtime.store.close()

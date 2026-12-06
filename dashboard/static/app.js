@@ -1002,7 +1002,7 @@
       ? '<p>Máy đã thu hồi vẫn giữ phần giờ từng được chia. Cho máy cũ kết nối để xác nhận xóa dữ liệu và trả giờ. Phần giờ trả lại dùng được từ ngày kế tiếp.</p>'
       : '';
     const childName = $('#child-select option:checked')?.textContent || 'hồ sơ đang chọn';
-    const deleteProfile = `<p>Xóa vĩnh viễn hồ sơ <strong>${esc(childName)}</strong> và toàn bộ dữ liệu trên server; các máy đang ghép sẽ nhận lệnh xóa dữ liệu cục bộ.</p><button type="button" class="danger" data-action="delete-child">Xóa hồ sơ &amp; dữ liệu của con</button>`;
+    const deleteProfile = `<p>Xóa vĩnh viễn hồ sơ <strong>${esc(childName)}</strong> và toàn bộ dữ liệu trên server; các máy đang ghép sẽ nhận lệnh xóa dữ liệu cục bộ.</p><button type="button" class="danger" data-action="delete-child">Xóa toàn bộ dữ liệu của con tôi</button>`;
     return `<div class="stack">${panel('Máy của con',deviceRows()+budgetHelp+actions)}${panel('App KidSafe của con',childApp)}${panel('Thu hồi & xóa thiết bị',revoke||empty('Chưa có thiết bị để thu hồi.'))}${panel('Xóa hồ sơ con',deleteProfile)}</div>`;
   }
 
@@ -1069,7 +1069,7 @@
     return `<div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>IP</th><th>Hành động</th><th>Giá trị cũ</th><th>Giá trị mới</th></tr></thead><tbody>${body}</tbody></table></div>${pager}`;
   }
 
-  function privacyView(){return `<div class="stack">${panel('Minh bạch với con',`<p>KidSafe chỉ ghi thời gian, ứng dụng và tên miền tối thiểu để thực hiện quy tắc. Không ghi nội dung chat, ảnh màn hình, phím bấm hoặc URL đầy đủ.</p><p>Dữ liệu hoạt động được giữ tối đa 90 ngày. Con có thể xem cùng dữ liệu hoạt động và các thay đổi liên quan đến mình.</p>`)}${auditPanel()}${panel('Nhật ký kiểm toán chi tiết (ai · lúc nào · IP · cũ/mới)',`<div id="audit-detail-panel">${auditDetailTable()}</div>`)}${panel('Xóa dữ liệu của con',`<p>Xóa dữ liệu trên server ngay và gửi lệnh xóa tới các máy. Máy đang offline cần kết nối lại và xác nhận. Việc xóa không thể hoàn tác.</p><button class="danger" data-action="delete-child">Xóa toàn bộ dữ liệu của con</button>`)}</div>`;}
+  function privacyView(){return `<div class="stack">${panel('Minh bạch với con',`<p>KidSafe chỉ ghi thời gian, ứng dụng và tên miền tối thiểu để thực hiện quy tắc. Không ghi nội dung chat, ảnh màn hình, phím bấm hoặc URL đầy đủ.</p><p>Dữ liệu hoạt động được giữ tối đa 90 ngày. Con có thể xem cùng dữ liệu hoạt động và các thay đổi liên quan đến mình.</p>`)}${auditPanel()}${panel('Nhật ký kiểm toán chi tiết (ai · lúc nào · IP · cũ/mới)',`<div id="audit-detail-panel">${auditDetailTable()}</div>`)}${panel('Xóa dữ liệu của con',`<p>Xóa dữ liệu trên server ngay và gửi lệnh xóa tới các máy. Máy đang offline cần kết nối lại và xác nhận. Việc xóa không thể hoàn tác.</p><button class="danger" data-action="delete-child">Xóa toàn bộ dữ liệu của con tôi</button>`)}</div>`;}
 
   function childEmpty(kind) {
     const apps = kind==='apps';

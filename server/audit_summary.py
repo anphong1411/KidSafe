@@ -21,6 +21,7 @@ MESSAGES = {
     "reset_child_password": ("settings", "Bố mẹ đã làm mới mật khẩu đăng nhập của con."),
     "parental_consent": ("device", "Bố mẹ đã tạo mã ghép đôi cho máy của con."),
     "revoke_device": ("lock", "Bố mẹ đã thu hồi quyền kết nối của một máy."),
+    "device_uninstall": ("lock", "Bố mẹ đã xác nhận gỡ cài đặt KidSafe trên máy của con."),
     "purge_revoked_device": ("device", "Bố mẹ đã xóa bản ghi thiết bị đã thu hồi khỏi danh sách."),
     "budget_transfer_requested": ("clock", "Bố mẹ đã yêu cầu chuyển phần giờ sử dụng giữa các máy."),
     "allocate_unreserved_budget": ("clock", "Bố mẹ đã cấp thêm phần giờ có thể dùng khi máy mất mạng."),

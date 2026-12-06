@@ -49,7 +49,12 @@ def install(app, account, parent, db_session, owned):
 
     @app.get('/login', include_in_schema=False)
     def login(request: Request):
-        return templates.TemplateResponse(request=request, name='login.html', context={'register': False})
+        token = secret()
+        response = templates.TemplateResponse(request=request, name='login.html',
+                                              context={'register': False, 'login_csrf': token})
+        response.set_cookie('kidsafe_login_csrf', token, max_age=1800, path='/api/auth',
+                            secure=app.state.settings.secure_cookie, httponly=True, samesite='lax')
+        return response
 
     @app.get('/register', include_in_schema=False)
     def register(request: Request):

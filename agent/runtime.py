@@ -65,7 +65,9 @@ class Runtime:
                 'quota_used_sec': 0, 'policy_version': envelope['payload']['version'],
                 'usage_date': datetime.now(timezone.utc).date().isoformat()})
             self.store.put('trusted_time', datetime.fromisoformat(response['server_time']).timestamp())
-        if self.config.pop('enrollment_code', None):
+        if self.config.pop('enrollment_code', None) or (credentials.get('device_id') and self.config.get('device_id') != credentials.get('device_id')):
+            if credentials.get('device_id'):
+                self.config['device_id'] = credentials['device_id']
             pending_config = self.config_path.with_suffix('.new')
             pending_config.write_text(json.dumps(self.config, indent=2), encoding='utf-8')
             pending_config.replace(self.config_path)
@@ -109,6 +111,14 @@ class Runtime:
         reduced = int(self.store.get('entertainment_reduced:' + day, 0))
         return max(0, int(base) + extra + peer_delta - reduced)
 
+    def _entertainment_device_cap_today(self, day):
+        alloc = self.policy.get('allocation', {})
+        if 'entertainment_sec' not in alloc:
+            return None
+        extra = int(self.store.get('entertainment_extra:' + day, 0))
+        reduced = int(self.store.get('entertainment_reduced:' + day, 0))
+        return max(0, int(alloc['entertainment_sec']) + extra - reduced)
+
     def record_group_usage(self, name, digest, elapsed):
         if digest is None:
             return
@@ -143,8 +153,11 @@ class Runtime:
     def group_block(self, name, digest):
         with self.guard:
             day = self.engine.current_day().date().isoformat()
+            group_caps = self.policy.get('allocation', {}).get('group_sec')
             return self.app_groups.block_notice(name, digest, self.engine.current_day(), self.entertainment,
                                                 entertainment_quota=self._entertainment_quota_today(day),
+                                                entertainment_device_cap=self._entertainment_device_cap_today(day),
+                                                group_device_caps=group_caps,
                                                 games_reduction=self.store.get('games_reduced:' + day, 0))
 
     def event(self, kind, subject='', duration=0):
@@ -237,9 +250,13 @@ class Runtime:
             requested = {**requested, 'status': server_request['status'], 'reason': server_request.get('reason', '')}
         budget = self.engine.budget(day)
         ent_quota = self._entertainment_quota_today(day)
+        ent_remaining = max(0, int(ent_quota - entertainment_used))
+        ent_cap = self._entertainment_device_cap_today(day)
+        if ent_cap is not None:
+            ent_remaining = min(ent_remaining, max(0, int(ent_cap - self.entertainment.used(day))))
         return {**cached, 'day': day, 'timezone': self.policy['timezone'], 'remaining_sec': max(0, math.ceil(budget - normal)),
                 'budget_sec': int(budget), 'entertainment_quota_sec': ent_quota,
-                'entertainment_remaining_sec': max(0, int(ent_quota - entertainment_used)),
+                'entertainment_remaining_sec': ent_remaining,
                 'reason': self.engine.reason(), 'request': requested, 'request_history': history, 'decision_notice': notice,
                 'tasks': tasks, 'task_notice': task_notice,
                 'override_active': self.store.get('override_until', 0) > self.engine.trusted and self.engine.reason() is None,

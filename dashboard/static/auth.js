@@ -37,10 +37,13 @@
       notice.textContent = '';
       try {
         const code = totpForm.elements.code.value.trim();
+        const headers = {'Content-Type': 'application/json'};
+        const loginCsrf = document.querySelector('meta[name=login-csrf]')?.content;
+        if (loginCsrf) headers['X-CSRF-Token'] = loginCsrf;
         const response = await fetch('/api/auth/login/totp', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: {'Content-Type': 'application/json'},
+          headers,
           body: JSON.stringify({challenge: totpChallenge, code}),
         });
         let result = {};
@@ -72,7 +75,12 @@
       body.username = body.username.trim();
       if (registering) body.name = body.name.trim();
       const headers = {'Content-Type': 'application/json'};
-      if (registering) headers['X-CSRF-Token'] = document.querySelector('meta[name=signup-csrf]').content;
+      if (registering) {
+        headers['X-CSRF-Token'] = document.querySelector('meta[name=signup-csrf]').content;
+      } else {
+        const loginCsrf = document.querySelector('meta[name=login-csrf]')?.content;
+        if (loginCsrf) headers['X-CSRF-Token'] = loginCsrf;
+      }
       const response = await fetch(`/api/auth/${form.dataset.auth}`, {method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body)});
       let result = {};
       try { result = await response.json(); } catch { /* A rate-limit response may be plain text. */ }

@@ -407,3 +407,10 @@ class AckInput(Strict):
     usage_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     quota_used_sec: int | None = Field(default=None, ge=0, le=86400)
     applied_seconds: int | None = Field(default=None, ge=0, le=86400)
+
+
+class UninstallAuthorizeInput(Strict):
+    device_id: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
+    username: str | None = Field(default=None, min_length=1, max_length=100)
+    totp_code: str | None = Field(default=None, pattern=r"^\d{6}$")

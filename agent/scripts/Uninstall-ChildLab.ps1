@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$InstallDirectory="$env:ProgramFiles\KidSafe", [switch]$ChildLab, [switch]$BundledRuntime)
+param([string]$InstallDirectory="$env:ProgramFiles\KidSafe", [switch]$ChildLab, [switch]$BundledRuntime, [switch]$SkipParentAuth)
 $ErrorActionPreference = 'Stop'
 if (-not $ChildLab) { throw 'Explicit -ChildLab required on the authorized child machine.' }
 $installRoot = [IO.Path]::GetFullPath($InstallDirectory)
@@ -16,6 +16,100 @@ try {
         $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($config.tray_script -and ([IO.Path]::GetFullPath($config.tray_script) -ne (Join-Path $installRoot 'agent\tray.py'))) {
             throw 'Configured installation does not match requested directory.'
+        }
+    }
+
+    if (-not $SkipParentAuth -and $config -and $config.device_id -and $config.server_url) {
+        $authPython = if ($BundledRuntime) { Join-Path $installRoot 'runtime\python.exe' } else { Join-Path $installRoot '.venv\Scripts\python.exe' }
+        if (-not (Test-Path -LiteralPath $authPython -PathType Leaf)) {
+            throw 'Missing runtime to verify parent password before uninstall.'
+        }
+        Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+        [Windows.Forms.Application]::EnableVisualStyles()
+        $needTotp = $false
+        $errorText = ''
+        $authorized = $false
+        for ($attempt = 0; $attempt -lt 5 -and -not $authorized; $attempt++) {
+            $form = [Windows.Forms.Form]::new()
+            $form.Text = 'KidSafe · Xác nhận gỡ cài đặt'
+            $form.Font = [Drawing.Font]::new('Segoe UI', 10)
+            $form.ClientSize = [Drawing.Size]::new(420, $(if ($needTotp) { 265 } else { 205 }))
+            $form.StartPosition = 'CenterScreen'
+            $form.FormBorderStyle = 'FixedDialog'
+            $form.MaximizeBox = $false
+            $form.MinimizeBox = $false
+            $form.Add_Shown({ $form.TopMost = $true; $form.Activate(); $form.TopMost = $false })
+
+            $lbl = [Windows.Forms.Label]::new()
+            $lbl.Text = 'Nhập mật khẩu tài khoản phụ huynh KidSafe để gỡ cài đặt trên máy này.'
+            $lbl.SetBounds(20, 16, 380, 40)
+            $form.Controls.Add($lbl)
+
+            $errLbl = [Windows.Forms.Label]::new()
+            $errLbl.Text = $errorText
+            $errLbl.ForeColor = [Drawing.Color]::FromArgb(176, 42, 42)
+            $errLbl.SetBounds(20, 56, 380, 22)
+            $form.Controls.Add($errLbl)
+
+            $pwBox = [Windows.Forms.TextBox]::new()
+            $pwBox.UseSystemPasswordChar = $true
+            $pwBox.SetBounds(20, 82, 380, 30)
+            $form.Controls.Add($pwBox)
+
+            $totpBox = $null
+            if ($needTotp) {
+                $tLbl = [Windows.Forms.Label]::new()
+                $tLbl.Text = 'Mã xác thực 2 bước (6 chữ số):'
+                $tLbl.SetBounds(20, 120, 380, 22)
+                $form.Controls.Add($tLbl)
+                $totpBox = [Windows.Forms.TextBox]::new()
+                $totpBox.MaxLength = 6
+                $totpBox.SetBounds(20, 144, 180, 30)
+                $form.Controls.Add($totpBox)
+            }
+
+            $btnY = if ($needTotp) { 212 } else { 152 }
+            $okBtn = [Windows.Forms.Button]::new()
+            $okBtn.Text = 'Xác nhận gỡ'
+            $okBtn.DialogResult = 'OK'
+            $okBtn.SetBounds(196, $btnY, 112, 32)
+            $cancelBtn = [Windows.Forms.Button]::new()
+            $cancelBtn.Text = 'Hủy'
+            $cancelBtn.DialogResult = 'Cancel'
+            $cancelBtn.SetBounds(316, $btnY, 84, 32)
+            $form.Controls.AddRange(@($okBtn, $cancelBtn))
+            $form.AcceptButton = $okBtn
+            $form.CancelButton = $cancelBtn
+
+            try {
+                if ($form.ShowDialog() -ne 'OK' -or -not $pwBox.Text) { break }
+                $payload = @{ password = $pwBox.Text }
+                if ($totpBox -and $totpBox.Text) { $payload.totp_code = $totpBox.Text.Trim() }
+                $jsonPayload = $payload | ConvertTo-Json -Compress
+            } finally {
+                $form.Dispose()
+            }
+
+            Push-Location -LiteralPath $installRoot
+            try {
+                $jsonPayload | & $authPython -I -m agent.uninstall_auth --config $configPath --password-stdin
+                $code = $LASTEXITCODE
+            } finally {
+                Pop-Location
+            }
+            if ($code -eq 0) {
+                $authorized = $true
+            } elseif ($code -eq 2) {
+                $needTotp = $true
+                $errorText = 'Tài khoản có bật 2FA. Nhập thêm mã 6 chữ số.'
+            } elseif ($code -eq 3) {
+                $errorText = 'Tài khoản đang tạm khóa 15 phút do nhập sai nhiều lần.'
+            } else {
+                $errorText = 'Mật khẩu hoặc mã xác thực chưa đúng.'
+            }
+        }
+        if (-not $authorized) {
+            throw 'Parent password verification failed or was cancelled.'
         }
     }
 

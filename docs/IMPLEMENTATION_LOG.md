@@ -1,5 +1,15 @@
 # Nhật ký triển khai thực tế
 
+## 2026-12-06 · Rà soát mục 5–6 bằng Codex và bổ sung phần thiếu
+
+- Đối chiếu mục 5 (BB & NC) và mục 6 (M1–M6) qua `codex-planner` trên bản trích `docs/sources/DOAN01_EXTRACT.txt` (do ổ `D:` không khả dụng trên máy này).
+- **R-F4-05 (NC):** Thêm API `POST /api/device/uninstall-authorize` (`server/app.py`, `server/schemas.py`, `server/audit_summary.py`), helper `agent/uninstall_auth.py`, lưu `device_id` vào `config.json` trong `agent/runtime.py`, và gọi xác thực mật khẩu phụ huynh (kèm TOTP nếu bật) trong `agent/scripts/Uninstall-ChildLab.ps1` trước khi dừng dịch vụ/khôi phục DNS.
+- **R-F1-06 (NC):** Chia trước hạn mức offline cho quỹ giải trí (`allocation.entertainment_sec`) và nhóm ứng dụng custom (`allocation.group_sec`) trong `server/app.py:policy_for` và kiểm `device_cap` trong `agent/entertainment.py`, `agent/app_groups.py`, `agent/runtime.py`.
+- **R-F5-02/04/05/06, R-F4-04, R-F3-04 (BB):** Bổ sung bảo vệ CSRF/Origin trước đăng nhập (`/api/auth/login`, `/api/auth/login/totp`, `GET /login`, `dashboard/static/auth.js`); tách nhánh `heartbeat` của thiết bị đã thu hồi để không ghi đè `usage`; mã hóa AES-GCM `TimeDecision.reason` tại DB; kiểm tra sở hữu `Device` ngay trong truy vấn SQL ở `decline_request`; bổ sung giá trị `old` ở `revoke_device`/`command`; dọn `ChildTask` quá 90 ngày trong `retention()` và đồng bộ nhãn nút `"Xóa toàn bộ dữ liệu của con tôi"`.
+- **R-F2-03/07/09 & Tài liệu:** Tạo bộ kiểm thử DNS an toàn `docs/data/dns_test_corpus.csv` (60 miền công khai, ánh xạ rõ tập 50/20) kèm test tự động `tests/agent/test_dns_corpus.py`; bổ sung tùy chọn `-LockFirewallPort53` vào `agent/scripts/Manage-LabDns.ps1`; cập nhật `docs/PRIVACY.md`, `docs/THREATMODEL.md` (OWASP ASVS v4.0.3 + T17 D038) và bảng so sánh M2 trong `docs/REPORT_PLAN.md`.
+- **R-F5-01 (BB):** Chuyển `password_hash()` trong `server/security.py` sang **Argon2id** qua `argon2-cffi==25.1.0` (đã có trong `requirements.lock`), giữ `password_verify()` tương thích ngược với hash `scrypt$` cũ và tự động nâng cấp lên `$argon2id$` khi đăng nhập/xác thực gỡ máy (`server/app.py`).
+- **Giới hạn:** Nghiệm thu Windows VM thật (user thường, ACL/DPAPI LocalSystem, đo 1 giờ, DNS ngoài proxy, bypass M3, M1 capture, M4 ≥30 mẫu, M5, M6 lùi 3 giờ) và các sản phẩm nộp cuối (`BaoCao.docx`, `BaoCaoKyThuatMang.pdf`, `demo/video.mp4`) vẫn chưa hoàn tất trên máy này.
+
 ## 2026-12-04 · Lưu nhóm ứng dụng trong ngày thay máy
 
 R-F1-01, R-F2-01, R-F4-02 và R-F4-04. Codex tái hiện HTTP 409 khi máy cũ giữ phần giờ của ngày hiện tại và máy mới đã có phần chia từ ngày kế tiếp. `server/app.py` chỉ kiểm phần giờ đã giữ khi giảm hạn mức hoặc đổi múi giờ. Lưu nhóm chỉ cập nhật quy tắc và audit, giữ nguyên phần chia. `dashboard/static/app.js` nhắc thêm ứng dụng đang chọn vào nhóm trước khi lưu. Ca hồi quy kiểm chính sách đã ký gửi máy mới và việc giảm hạn mức thật vẫn bị từ chối. Toàn bộ 108 ca máy chủ đạt. Máy chủ 8446 đã khởi động lại, trang tải trả 200 qua HTTPS và VM kết nối lại WebSocket.

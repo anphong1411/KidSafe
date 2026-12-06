@@ -40,6 +40,17 @@ Bổ sung D017 đã duyệt: Mở khóa tối đa 15 phút dù quota cạn, ghi 
 
 Phụ lục không được chỉ là ảnh benchmark. M2 cần phân tích; M3/M5 cần thử; M1 cần capture. Nguồn kỹ thuật/phiên bản cần kiểm tra khi viết chính thức.
 
+### Bảng phân tích M2 (So sánh 4 phương án chặn theo 5 tiêu chí)
+
+| Phương án | Độ chính xác | Khả năng chặn HTTPS | Chi phí hiện thực | Khả năng bị vượt | Ảnh hưởng hiệu năng |
+| --- | --- | --- | --- | --- | --- |
+| **Tệp `hosts`** | Thấp–trung bình: chỉ khớp từng hostname tĩnh, không hỗ trợ wildcard subdomain (`*.domain`) | Chặn được tên miền nếu không dùng DoH, không lọc theo đường dẫn URL | Rất thấp (chỉ ghi tệp văn bản) | Cao nếu thiếu ACL chặt; dễ xung đột ứng dụng/AV, không ghi log truy vấn thời gian thực | Không đáng kể, nhưng khó cập nhật động khi danh sách lớn |
+| **DNS proxy cục bộ (`127.0.0.1:53`)** *(Phương án chính)* | Cao ở mức tên miền & mọi subdomain theo ranh giới nhãn; hỗ trợ SafeSearch CNAME và ghi log 7 trường không thu URL | Chặn ở bước phân giải tên miền trước khi bắt tay TLS mà không cần giải mã HTTPS hay cài CA giả mạo (MITM) | Trung bình (UDP/TCP loopback + cache + SafeSearch + DoH canary/endpoint) | Có thể bị vượt nếu trẻ đổi DNS adapter (cần user thường + khóa DNS/port 53), bật DoH (cần chặn endpoint/canary + browser policy), VPN hoặc gõ IP trực tiếp | Rất thấp (chỉ xử lý gói DNS nhẹ, không chạm luồng payload HTTPS) |
+| **Proxy HTTP(S) cục bộ (MITM)** | Rất cao: lọc được cả đường dẫn URL và nội dung trang | Cần cài chứng chỉ gốc tin cậy vào Windows/trình duyệt để giải mã TLS; dễ lỗi certificate pinning ở app | Cao: phải xử lý TLS động, hiệu năng I/O và các ngoại lệ chứng chỉ | Trung bình–cao nếu app bỏ qua proxy hệ thống hoặc ghim chứng chỉ; tăng bề mặt rủi ro quyền riêng tư | Trung bình–cao vì mọi lưu lượng TCP/HTTP(S) đi qua tiến trình proxy |
+| **Bộ lọc WFP (Windows Filtering Platform)** | Cao ở tầng IP/cổng/tiến trình, nhưng kém ở mức tên miền vì nhiều CDN dùng chung IP | Chặn kết nối ở tầng mạng/TLS SNI không cần giải mã; không đọc được đường dẫn HTTPS | Rất cao (driver kernel WDK/C++, ký driver EV trên Windows 10/11) | Thấp nhất ở mức OS user thường nếu cài đúng driver | Thấp ở kernel nhưng độ phức tạp phát triển và rủi ro BSOD rất cao cho đồ án 6 tuần |
+
+**Lý do chọn DNS proxy cục bộ làm phương án chính:** (1) Đáp ứng nguyên tắc tối thiểu dữ liệu (không giải mã HTTPS, không thu URL đầy đủ, chỉ ghi tên miền cấp hai theo `R-F3-01`); (2) Triển khai thuần Python trong service LocalSystem mà không cần viết/ký kernel driver WFP; (3) Hỗ trợ wildcard mọi subdomain, SafeSearch CNAME (`forcesafesearch`) và chính sách theo 6 nhóm động theo thời gian thực với độ trễ rất thấp. Các giới hạn cố hữu (DoH, VPN, IP trực tiếp) được phân tích và đối phó bổ sung trong F2-06/F2-07 và M3.
+
 ## Video demo demo/video.mp4
 
 Mục tiêu khoảng 6 phút trong ngưỡng 5–7 phút, có thuyết minh hoặc phụ đề tiếng Việt. Kịch bản dự kiến, sẽ điều chỉnh theo phần mềm thật:

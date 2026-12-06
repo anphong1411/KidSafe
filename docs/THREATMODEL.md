@@ -30,24 +30,28 @@ Tài sản: thời gian/quota chính xác, policy nguyên vẹn, dữ liệu tr�
 | T14 | D/T Né DNS | Đổi DNS, DoH/DoT, VPN, IP trực tiếp | Ghi giới hạn; biện pháp NC chọn theo lab; M3 thử thực tế | Không khẳng định chặn tuyệt đối; ghi từng đường vòng |
 | T15 | D Vòng đời | Kill service/tray; SCM restart tạo vòng chạy không icon | Recovery phối hợp handshake tray, trạng thái dừng an toàn và restore DNS | Kill/boot/logoff thử thật, đo phục hồi, không chạy ẩn |
 | T16 | T Gian lận quota nhiều máy | Hai máy offline cùng dùng toàn bộ quota của một trẻ, hoặc reconnect làm reset/cấp trùng ngân sách | Chia recurring allocation; giảm donor lưu bền vững rồi ACK, recipient chỉ tăng sau ACK; hiệu lực ngày sau, giữ phần ngày hiện tại. Revoke/offline không tự thu hồi quyền | Có test API tổng phần chia/ACK trùng/transfer chồng/không cấp lại hôm nay; hai máy Windows offline/reboot/crash cần đo thật |
-| T17 | T Replay ngoại lệ lịch | Gửi lại Mở khóa để kéo dài vô hạn ngoại lệ 15 phút hoặc hồi sinh grant đã bị Khóa ngay hủy | Command ID/thời hạn/ordering bền vững, không tạo hạn mới khi replay; D017 giữ app/domain rules và audit | Retry/reboot/reconnect không gia hạn; quota cạn vẫn chỉ tối đa 15 phút; lệnh cũ không hủy hiệu lực Khóa ngay; nhiều máy không nhân grant |
+| T17 | T Replay ngoại lệ lịch | Gửi lại Mở khóa để hồi sinh grant đã bị Khóa ngay hủy hoặc vượt qua mốc nửa đêm (D038) | Command ID/thời hạn `until_midnight`/ordering bền vững, không tạo hạn mới khi replay; D017/D038 giữ app/domain rules và audit | Retry/reboot/reconnect không gia hạn sau nửa đêm; lệnh cũ không hủy hiệu lực Khóa ngay; nhiều máy không nhân grant |
 
-## Checklist rà soát theo hướng ASVS
+## Checklist rà soát theo hướng OWASP ASVS v4.0.3
 
-Đây là checklist nội bộ theo các chủ đề ASVS, chưa gắn số điều khoản hay phiên bản. Khi triển khai S9, tra nguồn OWASP chính thức, chọn phiên bản/phạm vi, bổ sung mapping chính xác và dẫn nguồn; không tự ghi đã tuân thủ tiêu chuẩn.
+Tham chiếu OWASP ASVS v4.0.3 (Level 1 + các mục Level 2 liên quan đến lưu trữ/pinning/integrity của đồ án). Trạng thái ghi trung thực theo bằng chứng hiện có; các mục Windows/VM chưa chạy thật giữ trạng thái chờ nghiệm thu lab.
 
-- [ ] Chọn phiên bản ASVS và phạm vi; mỗi mục có ID điều khoản, evidence, kết quả và lý do N/A nếu có.
-- [ ] Password hash phù hợp; length ≥10; lockout 5/15 phút và rate limit IP có test.
-- [ ] Session cookie đủ cờ, expiry 12 giờ và server-side revoke khi logout.
-- [ ] CSRF cho mọi thao tác ghi; WebSocket auth/origin phù hợp thiết kế.
-- [ ] Ownership ở query cho parent/child-view/admin, cả reports/audit/delete/command.
-- [ ] Validate schema 7 trường/9 type, giới hạn input/batch, escape HTML và query parameterized.
-- [ ] TLS ≥1.2 và pinning; key/secret không hardcode/không vào log hay gói nộp.
-- [ ] AES-GCM đúng nonce/tag/key lifecycle, token/device secret lưu verifier phù hợp.
-- [ ] Policy integrity/version; command replay/idempotency và token revoke có test.
-- [ ] Audit actor/time/IP/old/new nhưng không lộ password/token; trẻ xem đúng phạm vi.
-- [ ] Retention 90 ngày, xóa server/agent và chống tái nhập dữ liệu đã xóa.
-- [ ] ACL/IPC/user thường, service recovery, tray bắt buộc, không cờ chạy ẩn.
-- [ ] Dependency/version/config/migration/demo tách bí mật thật; hướng dẫn cài/gỡ/restore DNS được thử.
+| ASVS ID | Yêu cầu kiểm soát | Vị trí trong KidSafe | Trạng thái & bằng chứng |
+| --- | --- | --- | --- |
+| V2.1.1 / V2.1.5 | Mật khẩu tối thiểu 10 ký tự, cho phép mật khẩu dài, không cắt ngắn | `server/schemas.py` (`Register`, `ChangePasswordInput`), `server/security.py` | **Đạt (automated)**: `tests/server/test_backend.py` |
+| V2.2.1 / V2.2.2 | Khóa tạm sau 5 lần sai + rate limit IP cho đăng nhập và xác thực gỡ máy | `server/app.py` (`login`, `protect`, `uninstall_authorize`) | **Đạt (automated)**: `test_backend.py`, `test_security_and_uninstall.py` |
+| V2.4.1 / V2.4.3 | Lưu mật khẩu bằng thuật toán kháng brute-force có salt riêng (**Argon2id** qua `argon2-cffi`, tương thích ngược nâng cấp hash `scrypt$` cũ khi đăng nhập) | `server/security.py` (`password_hash`, `password_verify`, `password_needs_rehash`) | **Đạt (automated)**: `test_backend.py`, `test_security_and_uninstall.py` |
+| V2.8.1 / V2.8.4 | Xác thực hai yếu tố TOTP (tùy chọn điểm cộng) chống replay step | `server/security.py` (`totp_verify`), `server/app.py` | **Đạt (automated)**: `test_security_and_uninstall.py` |
+| V3.2.1 / V3.4.1–3.4.5 | Phiên sinh token ngẫu nhiên, cookie `HttpOnly`, `Secure`, `SameSite=Lax`, hạn 12h, logout thu hồi DB | `server/app.py` (`login`, `logout`, `account`), `server/models.py:Session` | **Đạt (automated)**: `test_backend.py` |
+| V3.5.1 / V3.5.3 | Token thiết bị (access 15m + refresh 30d) lưu SHA-256 hash, ràng `device_id`, thu hồi ngay | `server/app.py` (`tokens`, `refresh`, `device_auth`, `revoke_device`) | **Đạt (automated)**: `test_backend.py`, `test_security_and_uninstall.py` |
+| V4.1.1 / V4.2.1 | Phân quyền `parent`, `child-view`, `admin`; kiểm tra sở hữu ngay trong truy vấn SQL chống IDOR | `server/app.py` (`owned`, `parent`, `decline_request`, `reports`, `audits`) | **Đạt (automated)**: `test_backend.py`, `test_security_and_uninstall.py` |
+| V4.2.2 | Chống CSRF cho mọi thao tác ghi và tạo phiên (cookie + header `X-CSRF-Token` + `Origin`/`Sec-Fetch-Site`) | `server/app.py` (`account`, `register`, `_check_preauth_csrf`), `dashboard/routes.py` | **Đạt (automated)**: `test_backend.py`, `test_registration.py`, `test_security_and_uninstall.py` |
+| V5.1.1 / V5.3.4 | Validate schema chặt (`extra="forbid"`), SQLAlchemy/parameterized SQL, Jinja2 autoescape | `server/schemas.py`, `server/app.py`, `dashboard/templates/` | **Đạt (automated)**: `test_backend.py` |
+| V6.2.1 / V6.2.4 | Mã hóa trường nhạy cảm AES-GCM (nonce ngẫu nhiên 12B, tag xác thực), khóa từ env/DPAPI | `server/security.py:Crypto`, `server/config.py`, `agent/windows.py` | **Đạt server (automated)**; **Chờ lab** DPAPI dưới `LocalSystem` |
+| V7.1.1 / V7.1.2 | Không ghi mật khẩu/token/secret vào log, audit hoặc gói nguồn phát hành | `server/app.py`, `agent/runtime.py`, `scripts/package_release.py` | **Đạt (automated)**: `test_package.py`, `test_audit_summary.py` |
+| V8.3.1 / V8.3.4 | Lưu giữ tối đa 90 ngày, xóa đồng bộ server + agent cache có ACK, chống tải lại dữ liệu cũ | `server/app.py` (`retention`, `delete_child`), `agent/storage.py` | **Đạt (automated)**; **Chờ lab** online/offline VM |
+| V9.1.1 / V9.2.1 | TLS ≥1.2, agent ghim chứng chỉ SHA-256 (certificate pinning) cho cả HTTPS và WebSocket | `scripts/run_server.py`, `agent/transport.py:PinnedHTTPS`, `agent/sync.py` | **Đạt socket TLS (automated)**: `test_tls_integration.py` |
+| V10.3.2 | Toàn vẹn chính sách và lệnh bằng chữ ký Ed25519 + version/chống rollback | `server/security.py`, `agent/policy.py`, `agent/enforcer.py` | **Đạt (automated)**: `test_agent.py` |
+| V14.2 / Windows | Tài khoản trẻ là standard user; ACL `ProgramData` chỉ `SYSTEM`/`Administrators` ghi; không chế độ ẩn | `agent/scripts/Install-ChildLab.ps1`, `agent/windows.py`, `agent/tray.py` | **Chờ lab** Windows VM user thường (M5 / R-F5-07 / R-F5-09) |
 
 Mẫu evidence: `ID → file/chức năng → lệnh/kịch bản → ngày/môi trường → kết quả → ảnh/log → giới hạn`. Trước nộp, chuyển từng biện pháp từ “dự kiến” sang kết quả đã chứng minh hoặc lỗi chưa đạt.

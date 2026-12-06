@@ -14,13 +14,19 @@ class EntertainmentCounter:
     def group_used(self, day):
         return self.store.get('app_group_usage', {}).get(day, {})
 
-    def exhausted(self, day, quota_sec, group=None):
+    def exhausted(self, day, quota_sec, group=None, *, device_cap=None):
         peer = self.store.get('entertainment_peer_usage', {})
         if peer.get('day') != day:
             peer = {}
         if group is None:
-            return self.used(day) + peer.get('seconds', 0) >= quota_sec
-        return self.group_used(day).get(group, 0) + peer.get('groups', {}).get(group, 0) >= quota_sec
+            local_used = self.used(day)
+            if device_cap is not None and local_used >= device_cap:
+                return True
+            return local_used + peer.get('seconds', 0) >= quota_sec
+        local_group = self.group_used(day).get(group, 0)
+        if device_cap is not None and local_group >= device_cap:
+            return True
+        return local_group + peer.get('groups', {}).get(group, 0) >= quota_sec
 
     def sync_peer_usage(self, day, seconds, groups=None):
         with self.store.transaction() as db:
