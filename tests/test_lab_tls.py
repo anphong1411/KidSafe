@@ -50,8 +50,9 @@ def test_real_tls_loopback_rejects_untrusted_certificate(tmp_path):
                     with context.wrap_socket(connection, server_side=True) as tls:
                         tls.settimeout(5)
                         tls.sendall(tls.recv(4))
-                except ssl.SSLError:
-                    connection.close()  # expected untrusted client abort
+                except (ssl.SSLError, ConnectionError):
+                    # Untrusted client aborts; Windows may report that as a reset.
+                    connection.close()
         except Exception as exc:
             errors.append(exc)
         finally:

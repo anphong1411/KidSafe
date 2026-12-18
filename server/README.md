@@ -14,9 +14,13 @@ Lưu toàn bộ khóa và database trong thư mục `.runtime/` (đã nằm tron
 
 ## Tính năng chính của API Web
 
-- **Xác thực & 2FA**: Đăng ký `/api/auth/register`, đăng nhập `/api/auth/login` (scrypt, khóa 15 phút sau 5 lần sai, cookie `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF header), tùy chọn xác thực 2 bước TOTP RFC 6238 (`/api/auth/totp/setup`, `enable`, `disable`, `/api/auth/login/totp`) kèm mã QR SVG nội bộ, đổi mật khẩu `/api/auth/password`.
+- **Xác thực & 2FA**: Đăng ký `/api/auth/register`, đăng nhập `/api/auth/login` (Argon2id, hash `scrypt$` cũ được nâng cấp khi đăng nhập; khóa 15 phút sau 5 lần sai, cookie `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF header), tùy chọn xác thực 2 bước TOTP RFC 6238 (`/api/auth/totp/setup`, `enable`, `disable`, `/api/auth/login/totp`) kèm mã QR SVG nội bộ, đổi mật khẩu `/api/auth/password`.
 - **Hồ sơ, Chính sách & Nhóm ứng dụng**: Hỗ trợ `1 phụ huynh : n trẻ : m thiết bị`, tạo/đổi tên/xóa hồ sơ con, ký Ed25519 chính sách 7×48, 5 nhóm ứng dụng (SHA-256), tra cứu danh mục 235 tên miền `/api/web/catalog` và preset 6–11 tuổi `/api/children/{id}/web/preset-6-11`.
-- **Báo cáo, Nhiệm vụ & Kiểm toán**: Báo cáo 7 ngày và 4 tuần (`/api/children/{id}/reports?days=28`), thống kê app/domain bị chặn, xuất CSV tuần, nhiệm vụ thưởng giờ (`/api/children/{id}/tasks`), bật nhắc nghỉ mắt 20-20-20, tạm nghỉ 2 giờ, và nhật ký kiểm toán phân trang (`/api/children/{id}/audit`).
+- **Báo cáo, Nhiệm vụ & Kiểm toán**: Báo cáo 7 ngày và 4 tuần (`/api/children/{id}/reports?days=28`), thống kê app/domain bị chặn, xuất CSV tuần, nhiệm vụ thưởng giờ (`/api/children/{id}/tasks`), bật thẻ nhắc nghỉ mắt 20-20-20 trên web `/child`, ghi trạng thái tạm nghỉ 2 giờ (agent chưa áp dụng), và nhật ký kiểm toán phân trang (`/api/children/{id}/audit`).
+
+## Migration & dữ liệu mẫu
+
+`server/database.py` tự tạo và nâng cấp lược đồ khi khởi động (bảng `schema_versions`). `scripts/seed_lab.py` tạo tài khoản demo; thêm `--sample-data` để có một hồ sơ mẫu ghi nhãn rõ với 7 ngày số liệu dựng sẵn.
 
 ## Kiểm thử
 

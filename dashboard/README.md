@@ -12,7 +12,7 @@ Giao diện dựng bằng **Jinja2 + HTMX 2.0.4 + CSS/JS nội bộ** (không c�
 - **`/app/web`**: Công tắc 7 danh mục website, SafeSearch, **Áp dụng mặc định 6–11 tuổi**, danh sách tên miền chặn riêng và bảng tra cứu 235 tên miền mẫu.
 - **`/app/requests`**: Duyệt/từ chối lời xin thêm giờ kèm lý do, giao **Nhiệm vụ & Thưởng giờ**, và lịch sử lệnh đã gửi.
 - **`/app/devices`**: Tạo mã ghép đôi 8 ký tự (hạn 10 phút), tải tệp kết nối `.kidsafe`, đổi phần chia offline, thu hồi hoặc xóa thiết bị.
-- **`/app/quick-control`**: Khóa máy ngay, Mở khóa tạm thời, Cộng thêm giờ (kèm lý do) và **Tạm nghỉ của phụ huynh (2 giờ)**.
+- **`/app/quick-control`**: Khóa máy ngay, Mở khóa tạm thời, Cộng thêm giờ (kèm lý do) và **Tạm nghỉ của phụ huynh (2 giờ)** (ghi trạng thái và nhật ký; agent chưa ngừng áp dụng quy tắc).
 - **`/app/reports`**: Chuyển đổi biểu đồ **7 ngày / 4 tuần**, thống kê lượt & top ứng dụng/tên miền bị chặn, xuất **CSV** hoặc **In / Lưu PDF**.
 - **`/app/privacy`**: Bảng minh bạch, 10 thay đổi thân thiện gần nhất, **Nhật ký kiểm toán chi tiết** có phân trang (ai, lúc nào, IP, cũ/mới) và xóa toàn bộ dữ liệu con.
 - **`/child`**: Màn hình **KidSafe · Hôm nay của em** cho phụ huynh xem trước hoặc tài khoản `child-view`, hiển thị thời gian còn lại, phản hồi xin giờ, nhiệm vụ, nhắc nghỉ mắt 20-20-20 và nhật ký thay đổi.

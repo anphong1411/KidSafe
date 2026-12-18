@@ -11,10 +11,10 @@ KidSafe giúp phụ huynh đặt lịch và hạn mức dùng máy, quản lý �
 
 ## Tính năng nổi bật
 
-- **Hạn mức, lịch và nhắc nghỉ mắt.** Đặt giờ dùng máy cho ngày thường, cuối tuần và ngày lễ. Chọn nhiều khung 30 phút cùng lúc, đặt quỹ giải trí riêng và bật nhắc nghỉ mắt 20-20-20.
+- **Hạn mức, lịch và nhắc nghỉ mắt.** Đặt giờ dùng máy cho ngày thường, cuối tuần và ngày lễ. Chọn nhiều khung 30 phút cùng lúc, đặt quỹ giải trí riêng và bật thẻ nhắc nghỉ mắt 20-20-20 trên trang web của con (app ở khay hệ thống chưa tự bật nhắc mỗi 20 phút).
 - **Quản lý ứng dụng và website.** Chia ứng dụng theo nhóm và chọn tệp `.exe` để KidSafe nhận diện bằng mã băm ngay cả khi tệp bị đổi tên. Với website, ba mẹ có thể chặn theo danh mục hoặc tên miền, bật SafeSearch và áp dụng nhanh bộ lọc cho trẻ 6–11 tuổi. Web báo khi đã lưu thay đổi. KidSafe trên Windows báo cho con khi máy nhận quy tắc lọc mới.
 - **Nhiệm vụ và thưởng giờ.** Trong **Yêu cầu từ con**, ba mẹ giao việc kèm số phút thưởng. Khi máy của con đồng bộ, nhiệm vụ xuất hiện trong **Nhiệm vụ của em**. Con bấm **Con đã làm xong** để báo lại, rồi ba mẹ chọn **Duyệt & Thưởng** trên web.
-- **Xin thêm giờ và điều khiển nhanh.** Con có thể xin thêm thời gian từ app Windows. Ba mẹ duyệt hoặc từ chối kèm lời nhắn, khóa ngay, mở khóa tạm thời, cộng giờ hoặc tạm nghỉ 2 giờ.
+- **Xin thêm giờ và điều khiển nhanh.** Con có thể xin thêm thời gian từ app Windows. Ba mẹ duyệt hoặc từ chối kèm lời nhắn, khóa ngay, mở khóa tạm thời hoặc cộng giờ. Nút tạm nghỉ 2 giờ hiện chỉ ghi trạng thái và nhật ký trên web, app trên máy con chưa ngừng áp dụng quy tắc.
 - **Báo cáo và minh bạch.** Xem hoạt động 7 ngày hoặc 4 tuần, ứng dụng và website dùng nhiều hoặc bị chặn, xuất CSV tuần hoặc in/lưu PDF. Con có thể xem thời gian còn lại và các thay đổi liên quan đến mình trong app Windows.
 - **Nhiều thiết bị và bảo mật tài khoản.** Ghép nhiều máy Windows cho một hồ sơ, chia trước phần giờ dùng khi mất mạng, thu hồi thiết bị và bật xác thực 2 bước cho tài khoản phụ huynh.
 
@@ -141,6 +141,16 @@ Chọn **một** trong hai cách dưới đây. Mỗi cách có thư mục dữ 
 2. Bấm **Thêm hồ sơ**, nhập tên con. Trong **Thời gian & lịch**, chọn giờ được phép sử dụng và hạn mức phù hợp rồi lưu. Mở **Thiết bị & ghép đôi** của đúng hồ sơ và chọn **Tải tệp kết nối**.
 3. Chuyển **KidSafe-Setup-x64.exe** và **KidSafe-ket-noi.kidsafe** sang máy của con. Với hai máy thật, có thể dùng USB. Với VirtualBox đã cài Guest Additions, đặt hai tệp trong một thư mục riêng trên máy chính, chia sẻ thư mục ở chế độ **Read-only** với tên `KidSafeTransfer`, rồi mở `\\VBOXSVR\KidSafeTransfer` trong VM và chép hai tệp về Downloads. Giữ thư mục `.runtime` trên máy quản lý vì chứa mật khẩu và khóa riêng.
 
+### Xem thử với dữ liệu mẫu (không bắt buộc)
+
+Để trang tổng quan và báo cáo có sẵn số liệu khi chấm hoặc xem thử, chạy một dòng tương ứng trong PowerShell tại thư mục dự án rồi tải lại trang. Lệnh thêm một hồ sơ tên **Bé An (dữ liệu mẫu)** vào tài khoản demo; chạy lại không tạo thêm. Số liệu này được dựng sẵn, không đo từ máy thật. Có thể xóa hồ sơ mẫu trên web như hồ sơ thường.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.seed_lab --config '.runtime\vm\lab.json' --sample-data
+```
+
+Với LAN, thay `vm` bằng `lan`.
+
 ## 5. Cài và ghép đôi ứng dụng của con
 
 1. Trên **máy Windows của con** (hoặc **bên trong VM**), đăng nhập bằng tài khoản quản trị. Vào **Settings → Accounts → Other users**. Chuẩn bị một tài khoản cục bộ loại **Standard user** cho con. Nếu vừa tạo, đăng nhập tài khoản đó một lần, đăng xuất rồi quay lại tài khoản quản trị.
@@ -158,7 +168,7 @@ Trong menu tài khoản ở góc dưới thanh bên trái trên web phụ huynh,
 
 - **Dừng máy chủ:** nhấn **Ctrl+C** trong cửa sổ PowerShell đang chạy server. Máy của con tiếp tục áp dụng lịch và phần giờ đã đồng bộ khi mất kết nối. Nếu dùng VM và đã dùng xong, tắt Windows bên trong VM bằng **Start → Power → Shut down**.
 - **Mở lại:** mở PowerShell tại thư mục KidSafe. Chạy lại khối lệnh 3A (cho 2 máy) hoặc 3B (cho 1 máy) ở bước 3, sau đó mở trang `/download` rồi bấm **Đăng nhập**. Trên máy của con, đăng nhập tài khoản Windows đã ghép.
-- **Gỡ ứng dụng của con:** khi thiết bị còn online, thu hồi đúng thiết bị trên web phụ huynh. Sau đó đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ riêng quy tắc mạng đã tạo bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
+- **Gỡ ứng dụng của con:** đăng nhập quản trị trên máy của con, mở **Settings → Apps → Installed apps → KidSafe → Uninstall**. Bộ gỡ hỏi **mật khẩu phụ huynh** (và mã 6 chữ số nếu đã bật xác thực 2 bước) rồi kiểm tra với máy chủ, vì vậy hãy **giữ máy chủ đang chạy** và máy con còn kết nối. Nhập đúng mới gỡ được, và lần gỡ được ghi vào nhật ký. Không thu hồi thiết bị hoặc xóa hồ sơ con trên web trước khi gỡ: khi đó bộ gỡ sẽ không xác nhận được mật khẩu. Gỡ thành công thì máy chủ tự thu hồi thiết bị. Bộ gỡ khôi phục cấu hình DNS của máy con. Nếu kết thúc hẳn cấu hình LAN, có thể gỡ riêng quy tắc mạng đã tạo bằng `Remove-NetFirewallRule -Name 'KidSafe-LAN-8444'` trong PowerShell quản trị trên máy chủ. [Hướng dẫn cài và gỡ trên Windows](docs/WINDOWS_SETUP.md)
 
 ## Khi gặp lỗi trong lúc cài
 

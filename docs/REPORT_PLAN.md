@@ -1,5 +1,9 @@
 # Kế hoạch báo cáo, phụ lục và video KidSafe
 
+## Cập nhật 05/12/2026 — Hướng dẫn giao việc và nghiệm thu
+
+Xem [hướng dẫn Word chi tiết](PhanCong_NghiemThu_BaoCao_Video_KidSafe.docx): Phong viết 4.3/test F1–F2; Vĩnh F3–F5; Nguyên báo cáo/M1–M6; Cao video và cùng Nguyên biên tập. Có bốn mục nhiệm vụ, test/minh chứng, khung báo cáo 28 trang cùng đủ bộ nộp, kịch bản 6:30. Nhiệm vụ bổ sung là đề xuất, không phải lịch sử đóng góp; % chờ nhóm tự đánh giá. R-C01 đề ghi 3 người, phương án 4 người cần giảng viên xác nhận trước khi nộp chính thức. Đã báo người dùng, chưa có xác nhận giảng viên. Mô tả mở khóa 15 phút và để trống phân công bên dưới là lịch sử; hướng dẫn mới dùng D038 mở khóa đến nửa đêm/Khóa ngay và D050 trẻ dùng app Windows. Không có kết quả nghiệm thu mới trong đợt tài liệu này.
+
 Tên KidSafe do người dùng chọn ngày 2026-11-03. OpenGuard Kids/OGK là tên thành phần trong đề để đối chiếu; đổi tên không làm đổi yêu cầu. Đây là đề cương, chưa có báo cáo cuối hay kết quả thử thực tế.
 
 ## Báo cáo chính docs/BaoCao.docx
@@ -28,6 +32,8 @@ Quyết định thực tế đã chốt để đưa vào báo cáo sau này: ser
 Bổ sung D017 đã duyệt: Mở khóa tối đa 15 phút dù quota cạn, ghi riêng giờ ngoại lệ; Cộng 15 tăng quota chung nhưng không bỏ lịch; Khóa ngay hủy ngoại lệ; các rule app/domain vẫn giữ. D018 ưu tiên NC DoH/chống đổi DNS sau BB. Báo cáo phải tách kết quả của NC này với phần phân tích M3 bắt buộc, không nâng mức NC thành điều kiện nộp mới.
 
 ## Phụ lục docs/BaoCaoKyThuatMang.pdf
+
+Bản thảo có nội dung M1–M6 và ô chờ số liệu: [BaoCaoKyThuatMang_M1-M6_BanThao.md](BaoCaoKyThuatMang_M1-M6_BanThao.md). Các bước chụp ảnh, lấy CSV/pcap và thử trên VM: [HuongDan_ThucNghiem_M1-M6.md](HuongDan_ThucNghiem_M1-M6.md). Hai tệp này chưa thay `BaoCaoKyThuatMang.pdf` phải nộp.
 
 | Mục | Phải có | Dữ liệu/bằng chứng cần lưu |
 | --- | --- | --- |

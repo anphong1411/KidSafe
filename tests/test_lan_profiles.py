@@ -57,3 +57,28 @@ def test_export_uses_chosen_profile_and_contains_only_public_material(tmp_path, 
     cert = x509.load_pem_x509_certificate((profile.parent / 'tls/server.crt').read_bytes())
     san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     assert '192.168.1.10' in [str(ip) for ip in san.get_values_for_type(x509.IPAddress)]
+
+
+def test_sample_data_is_optional_labelled_and_idempotent(tmp_path, monkeypatch):
+    for key in ('KIDSAFE_DATABASE_URL', 'KIDSAFE_ENCRYPTION_KEY', 'KIDSAFE_SIGNING_SEED'):
+        monkeypatch.setenv(key, '')
+    profile, config = make_profile(tmp_path / 'sample')
+
+    def counts():
+        engine = create_engine(config['KIDSAFE_DATABASE_URL'])
+        with engine.connect() as db:
+            result = [db.execute(text(f'SELECT count(*) FROM {table}')).scalar()
+                      for table in ('children', 'devices', 'events', 'child_tasks')]
+            domains = {row[0] for row in db.execute(text(
+                "SELECT DISTINCT subject FROM events WHERE type IN ('domain_query','blocked_domain')"))}
+        engine.dispose()
+        return result, domains
+
+    seed(profile)
+    assert counts()[0] == [0, 0, 0, 0]
+    seed(profile, sample_data=True)
+    first, domains = counts()
+    assert first[0] == 1 and first[1] == 1 and first[2] > 30 and first[3] == 2
+    assert domains == {'wikipedia.org', 'khanacademy.org', 'example.org'}
+    seed(profile, sample_data=True)
+    assert counts()[0] == first

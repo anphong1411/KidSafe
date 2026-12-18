@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import ssl
 
 import httpx
@@ -23,9 +24,13 @@ def main():
         landing = client.get('/', follow_redirects=True)
         landing.raise_for_status()
         assert landing.url.path == '/download' and 'class="nav-dashboard" href="/login"' in landing.text
-        client.get('/login').raise_for_status()
+        page = client.get('/login')
+        page.raise_for_status()
+        # /login sets a pre-auth CSRF cookie, so signing in needs the matching token.
+        csrf = re.search(r'name="login-csrf" content="([^"]+)"', page.text).group(1)
         assert client.get('/app/overview').headers.get('location') == '/login'
-        login = client.post('/api/auth/login', json={'username': config['demo_username'], 'password': config['demo_password']})
+        login = client.post('/api/auth/login', json={'username': config['demo_username'], 'password': config['demo_password']},
+                            headers={'X-CSRF-Token': csrf})
         login.raise_for_status()
         client.headers['X-CSRF-Token'] = login.json()['csrf_token']
         overview = client.get('/app/overview')

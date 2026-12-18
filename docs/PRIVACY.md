@@ -32,7 +32,7 @@ Counter tổng theo ngày lưu trong `state.entertainment_usage` của cache, gi
 
 Policy cũ được bổ sung cấu hình có version mới và audit hệ thống, không giả rằng người dùng đã chọn60phút. Các agent cũ chưa báo counter được UI ghi rõ đang chờ dữ liệu; không thay bằng số dùng giả.
 
-Cập nhật 2026-11-04: có mã server, dashboard và agent. Bộ backend/HTML/đóng gói đã chạy **45 test đạt** trên Windows 11/Python 3.12; xem `server/README.md` và `API_CONTRACT.md`. Đây là test phần mềm/lab cục bộ, **chưa phải nghiệm thu máy trẻ user thường, Windows 10, số đo mạng hoặc chứng nhận pháp lý**. Thao tác Windows đặc quyền vẫn cần bằng chứng riêng.
+Cập nhật 2026-12-18: nhóm đã nghiệm thu trên máy ảo Windows 11 với tài khoản con loại Standard user ngày 06–07/12 (xem `IMPLEMENTATION_LOG.md`). **Chưa thử Windows 10, và tài liệu này không phải chứng nhận pháp lý.**
 
 ## Phạm vi
 
@@ -82,8 +82,8 @@ Gói source không có dữ liệu runtime hoặc credentials. `scripts/package_
 ## Bảo vệ và xóa
 
 - SQLite WAL; AES-GCM đúng các trường nêu trên, nonce ngẫu nhiên mỗi lần, key 32 byte từ cấu hình môi trường riêng. Không mã hóa toàn bộ SQLite. Backup phải bảo vệ cả DB và khóa; mất khóa không khôi phục được tên/audit.
-- Scrypt, cookie HttpOnly/Secure/SameSite=Lax, CSRF và ownership. Launcher TLS 1.2+; agent xác minh CA/pin trước credentials, policy/lệnh Ed25519. Có test API/tamper/TLS cục bộ, chưa suy ra mọi triển khai LAN đều an toàn.
-- Server dọn mỗi giờ; agent prune queue/security audit. Queue đầy báo lỗi, dừng thu và hiển thị cảnh báo theo runtime. ACL/user thường/tray phải thử thực trên máy nghiệm thu.
+- Mật khẩu băm Argon2id, cookie HttpOnly/Secure/SameSite=Lax, CSRF và ownership. Launcher TLS 1.2+; agent xác minh CA/pin trước credentials, policy/lệnh Ed25519. Có test API/tamper/TLS cục bộ, chưa suy ra mọi triển khai LAN đều an toàn.
+- Server dọn mỗi giờ; agent prune queue/security audit. Queue đầy báo lỗi, dừng thu và hiển thị cảnh báo theo runtime. ACL, user thường và tray đã được nhóm thử trên VM Windows 11 ngày 06–07/12.
 - Xóa server bỏ event/audit/tên/policy/usage ngay, lưu lệnh bền vững và trạng thái **chờ máy xác nhận**. Agent xóa cache trước ACK; batch cũ bị từ chối. Parent xem `/api/children/{id}/deletion-status`; không tuyên bố xóa mọi nơi trước ACK.
 - Thu hồi chặn policy/event/thu mới ngay; cleanup chỉ nhận/xác nhận xóa, kể cả refresh đã hết hạn thường. Hash cleanup trong hạn còn để retry ACK bị mất phản hồi; không mở lại truy cập thường. Không lấy phần giờ offline để cấp trùng; giảm/chuyển phần chia cần ACK, hiệu lực ngày sau.
 - Xóa logic không đảm bảo xóa mọi sector SSD, backup ngoài ứng dụng hay ảnh do người vận hành đã lưu. Người giữ các bản đó phải xử lý riêng.
@@ -91,8 +91,8 @@ Gói source không có dữ liệu runtime hoặc credentials. `scripts/package_
 ## Bản dành cho trẻ
 
 - **KidSafe xem gì?** Tên ứng dụng, tên trang web tối thiểu và thời gian dùng để em và bố mẹ sắp xếp học/chơi/nghỉ. Không đọc chat, nghe âm thanh, chụp màn hình hoặc ghi chữ em gõ.
-- **Em biết đang chạy thế nào?** Có biểu tượng và lời giải thích khi chặn. Không hiện được biểu tượng thì agent phải dừng; điều này còn cần được thử trên máy nghiệm thu.
-- **Em xem được không?** Cửa sổ “Hôm nay của em” trên ứng dụng Windows đã ghép đôi giúp em xem thời gian còn lại, quỹ giải trí, hoạt động/thay đổi liên quan và gửi lời xin thêm 5/10/15 phút hoặc đánh dấu hoàn thành nhiệm vụ; không cần tài khoản web riêng, không sửa quy tắc hoặc xem trẻ khác (trang `/child` chỉ giữ để phụ huynh xem trước và tương thích cũ).
+- **Em biết đang chạy thế nào?** Có biểu tượng và lời giải thích khi chặn. Không hiện được biểu tượng thì KidSafe phải dừng.
+- **Em xem được không?** Cửa sổ “Hôm nay của em” trên ứng dụng Windows đã ghép đôi giúp em xem thời gian còn lại, quỹ giải trí, hoạt động/thay đổi liên quan và gửi lời xin thêm giờ kèm lời nhắn hoặc đánh dấu hoàn thành nhiệm vụ; không cần tài khoản web riêng, không sửa quy tắc hoặc xem trẻ khác (trang `/child` chỉ giữ để phụ huynh xem trước và tương thích cũ).
 - **Lưu đâu, bao lâu?** Server mạng nhà/lab và bộ nhớ chờ máy em. Hoạt động tối đa 90 ngày. Bố mẹ có thể xóa sớm; máy mất mạng phải kết nối và xác nhận trước khi nói đã xóa xong.
 - **Mất mạng thì sao?** Giữ lịch và phần giờ đã chia, kể cả sau 3 ngày; không tự thêm giờ. Chuyển phần giờ cần máy trả xác nhận và có hiệu lực ngày sau để tránh cấp trùng.
 - **Mở khóa khác cộng giờ thế nào?** Mở khóa tạm thời bỏ qua lịch/hạn mức cho đến khi bố mẹ bấm **Khóa máy ngay** hoặc đến nửa đêm theo múi giờ hồ sơ; giờ ngoại lệ được ghi riêng, hết hạn hoặc khi khóa lại sẽ quay về quy tắc cũ. Cộng giờ tăng quỹ chung và giữ nguyên lịch. App/website đang chặn vẫn luôn bị chặn. Gần hết giờ có lời nhắc lưu bài và nút xin thêm giờ. Khi gỡ ứng dụng khỏi máy của em, hệ thống yêu cầu mật khẩu của bố mẹ và ghi nhận vào nhật ký kiểm toán.

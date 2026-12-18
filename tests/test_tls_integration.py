@@ -45,7 +45,8 @@ def live_server(tmp_path):
         while not server.started and thread.is_alive() and time.monotonic() < deadline:
             time.sleep(.05)
         assert server.started
-        yield f'https://localhost:{port}', pin, tmp_path / 'tls/ca.crt', password
+        # localhost costs ~2 s per connection on Windows (::1 is tried first) and would hide real latency.
+        yield f'https://127.0.0.1:{port}', pin, tmp_path / 'tls/ca.crt', password
     finally:
         server.should_exit = True
         thread.join(timeout=10)

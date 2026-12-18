@@ -1,5 +1,25 @@
 # Nhật ký triển khai thực tế
 
+## 2026-12-18 · Rà soát bài nộp trên bản git `0731c20`, giữ nguyên mã app
+
+Đã đối chiếu `DoAn01.docx` (SHA-256 khớp `ff806ec2…3078`), mục 8 và các ID `R-F4-05`, `R-D02`, `R-D04`, `R-D09`, `R-F5-01`. Theo quyết định của người dùng, mã máy chủ, dashboard, agent và bộ cài `65d8a34c…` giữ đúng bản git.
+
+- **Dữ liệu mẫu (`R-D02`):** `scripts.seed_lab --sample-data`, tùy chọn, ghi nhãn mẫu, chạy lại không nhân đôi.
+- **`scripts/check_lab.py`:** bổ sung CSRF đăng nhập (trước đó báo 403), đã chạy đạt trên máy chủ HTTPS cục bộ, gồm SHA-256 của bộ cài tải về.
+- **Ca TLS chập chờn:** test dùng `localhost` nên mỗi kết nối mất thêm khoảng 2 giây thử IPv6. Đổi sang `127.0.0.1`, giữ nguyên ngưỡng.
+- **Tài liệu:** sửa chỗ còn ghi scrypt, 45 test, 5/10/15 phút; ghi đúng quy trình gỡ và giới hạn của tạm nghỉ 2 giờ, nhắc nghỉ mắt.
+- **Hai ca test khác** (từ chối IPC sai token, từ chối CA lạ) chập chờn do Windows ngắt kết nối loopback; sửa phần dựng test, giữ nguyên điều kiện kiểm tra.
+- **Kiểm chứng:** `199 passed`, kết quả ở [tests/results](../tests/results/README.md).
+
+Giới hạn đã biết của bản này:
+
+- Thu hồi thiết bị hoặc xóa hồ sơ trên web trước khi gỡ làm bộ gỡ không xác nhận được mật khẩu. Tài liệu hướng dẫn gỡ trực tiếp trên máy con.
+- Máy chủ gửi phản hồi trước khi DB commit xong. Đã tái hiện khi cố ý làm chậm commit 0,5 giây, chưa thấy gây lỗi khi dùng thường.
+- `test_request_and_approval_use_fast_path_between_heartbeats` đôi khi vượt ngưỡng 5 giây khi duyệt giờ ngay lúc kết nối vừa khởi động (1/24 lần khi chạy 6 lượt song song; một lượt đầy đủ trước đó cũng trượt ca này). Chưa tìm ra nguyên nhân chính xác.
+- Tạm nghỉ 2 giờ và nhắc nghỉ mắt (CTT) chưa có tác dụng trong app máy con.
+- Tray báo hết giờ cả khi đang chờ kiểm tra đồng hồ; service có thể khởi động lại khi giờ máy chủ chậm hơn 300 giây; `-LockFirewallPort53` gọi sai tên lệnh.
+- Chưa chạy lại trên VM hoặc cài trên Windows sạch trong lượt này.
+
 ## 2026-12-07 · Tái kiểm thử F1–F5 sạch không cửa sổ nhiễu (gồm bài đo 60 phút thật `F1-03`) & đồng bộ Drive
 
 - **Mục tiêu & chuẩn hóa ảnh minh chứng:** Chụp lại toàn bộ minh chứng `F1`–`F5` trên VM `KidSafe-Child01` (`kirigaya\user` + service `LocalSystem`, `KidSafe-Setup-x64.exe` `65d8a34c...`, host `https://127.0.0.1:8446`) sau khi tắt Sticky Keys (`EaseOfAccessDialog.exe`), dùng mouse-nudge không tạo cửa sổ trợ năng, ẩn toàn bộ cửa sổ không liên quan, xóa các bản Google Doc trùng và tệp rác cũ.
@@ -281,3 +301,105 @@ Cần đồng bộ tài liệu cũ: README, ONE_PC_SETUP, REPORT_PLAN còn nhắ
 ## Bộ lọc website 1.2.0
 
 Codex tách Mua sắm khỏi nhóm nội dung người lớn (R-F2-04/09), cập nhật policy, dashboard và agent 1.2.0. Hồ sơ cũ từng bật nhóm này giữ chặn mua sắm. Kiểm tra DNS qua resolver bằng miền minh họa chính thức của Cloudflare cho kết quả 0.0.0.0 với Families và IP công khai với DNS thường. Còn chờ nghiệm thu qua adapter Windows trong VM.
+
+## 2026-12-06 — Soạn nội dung mục 4 kiến trúc trong chat
+
+Đối chiếu R-A01–06/R-P01–05, bản trích DoAn01 P019–066 và quyết định D038/D050; đọc ARCHITECTURE, audit D065 và mã server/app.py, agent/runtime.py, sync.py, ipc.py. Mã hiện tại có heartbeat định kỳ 60 giây, kiểm policy giữa chu kỳ, IPC HTTP loopback có token/kiểm peer và mở khóa đến nửa đêm. Soạn nội dung 4.1–4.3 cùng sơ đồ thành phần/trình tự và gợi ý ảnh/bảng; chưa tạo BaoCao.docx hoặc sửa sản phẩm. Get-FileHash đề gốc thất bại do tệp đang được tiến trình khác sử dụng; dùng bản trích đã xác minh trước đó, không tuyên bố đã xác minh lại hash ngày này. Không chạy test/browser/native mới; độ trễ và service/DNS/ACL vẫn cần bằng chứng lab.
+
+## 2026-12-06 — Hướng dẫn phần việc 4.1/4.3 và M1–M6
+
+Theo yêu cầu người dùng, bỏ phần soạn lại 4.2; lập hướng dẫn trong chat phân biệt nội dung/sơ đồ với thực nghiệm, thao tác host/guest và bằng chứng cần lưu. Đối chiếu R-A/R-P, R-M1–M6 và R-F1-05; đọc README/ONE_PC_SETUP/CHILD_APP, enforcer.py/storage.py. Ngưỡng bước nhảy giờ trong mã >300s; log clock_discontinuity thuộc security_audit cục bộ. DoAn01 gốc vẫn bị khóa khi Get-FileHash; dùng bản trích đã xác minh, không báo đã xác minh hash mới. Tham khảo tài liệu chính thức Wireshark/Npcap, Microsoft Get-Counter và Oracle Guest Additions. Không chạy thực nghiệm, không thay host/guest hoặc tạo số đo. Hướng dẫn yêu cầu lưu baseline DNS trước khi cài, ≥30 mẫu từng điều kiện M4, phân biệt lỗi kết nối với chặn thành công và không coi snapshot VM rollback là thao tác trung tính với token/quota server.
+
+## 2026-12-06 — Nội dung 4.1/4.3 và ảnh kiến trúc
+
+Theo yêu cầu, soạn nội dung báo cáo trong chat, không viết lại 4.2. Đối chiếu R-A01–06/R-P01–05, mã server/app.py/schemas.py, agent/runtime.py/sync.py/service.py/storage.py/policy.py/dns_proxy.py và quyết định D038/D050. Phản ánh heartbeat định kỳ 60s, kiểm policy xen giữa, WebSocket sync_policy, IPC HTTP loopback, Ed25519, lệnh normal/unlock/add_time và cache/idempotency; không dùng tài liệu lịch sử thay mã. Tạo docs/report-assets/KidSafe_KienTrucTongThe.png (2000×1660), vẽ bằng Pillow từ nhãn/đường nối xác định, mở xem ảnh và kiểm bố cục. Đây là sơ đồ thành phần, không phải capture M1 hay bằng chứng nghiệm thu. Tệp gốc DoAn01 vẫn bị khóa khi Get-FileHash; dùng bản trích đã xác minh trước, chưa xác minh lại hash. Không chạy test sản phẩm hoặc nghiệm thu VM trong lượt này. Script tái tạo tạm: .tmp/draw_architecture_report.py.
+
+## 2026-12-06 — Hoàn thiện bản thảo Chương 2
+
+Tạo docs/Chuong_2_Kien_truc_va_thiet_ke_KidSafe.docx và bản sao chép Markdown cùng tên, kèm sơ đồ docs/report-assets/KidSafe_SoDo_Chuong2.png. Nội dung chỉ gồm 2.1 và 2.2 theo yêu cầu; đối chiếu R-A01–06, R-P01–05, mã server/agent và quyết định D038/D050. Khổ A4, lề trái 3 cm, phải 2 cm, trên/dưới 2,5 cm; tiêu đề Arial, thân Times New Roman; ba chú thích nguồn Word native. Word COM chỉ đọc xuất PDF tạm, kiểm cả 5 trang ảnh PNG, không còn trang rỗng hay bảng mồ côi; footnotes_report --require-footnotes đạt. Không chạy nghiệm thu VM/mạng mới. DoAn01 gốc tiếp tục bị ứng dụng khác khóa khi kiểm hash; dùng bản trích đã xác minh trước. Tệp .docx này là chương để ghép vào báo cáo, chưa phải BaoCao.docx 20–30 trang cuối.
+
+## 2026-12-06 — Bỏ chú thích chân trang Chương 2
+
+Theo yêu cầu người dùng, xóa cả ba dấu tham chiếu, chữ chú thích nguồn và đường phân cách chân trang khỏi bản Word và bản Google Docs đã tải lên; giữ nguyên nội dung chính, sơ đồ, bảng và số trang. Đối chiếu lại SHA-256 DoAn01 gốc: `ff806ec2b9c2b1ab5313f2c9ab8d4f6187bbd9b0793777407687a3ee14893078`, khớp `docs/REQUIREMENTS.md` và bản trích. Kiểm OOXML bản Word: ZIP hợp lệ, không còn `footnotes.xml` hoặc `footnoteReference`; xuất PDF 5 trang và xem cả 5 trang. Xuất PDF bản Google Docs và xem 3 trang từng có chú thích: không còn chữ nhỏ hoặc gạch phân cách. Không chạy nghiệm thu Windows/mạng trong thay đổi định dạng này.
+
+## 2026-12-06 — Bản thảo phụ lục M1–M6 và hướng dẫn lấy bằng chứng
+
+Soạn `docs/BaoCaoKyThuatMang_M1-M6_BanThao.md` và `docs/HuongDan_ThucNghiem_M1-M6.md` theo R-M1–R-M6/R-D06, mã DNS/enforcer/runtime/service và cấu hình lab một máy. Vẽ sơ đồ luồng DNS ở `docs/report-assets/KidSafe_M1_LuongDNS.png`; đã mở xem bố cục, đây là hình cơ chế chứ không phải ảnh bắt gói. Để trống mọi kết quả chưa đo; M3 yêu cầu ≥7/9 ca thật, M4 ≥30 mẫu mỗi điều kiện, M1 lưu `.pcapng`, M5 ba lỗi, M6 lùi giờ ba tiếng trong guest. Thêm ba công cụ thu mẫu/thử DoT trong `scripts/`; đã kiểm cú pháp Python/PowerShell và CLI help, **chưa chạy các phép đo trên guest**. Đọc VirtualBox: `KidSafe-Child01` Windows 11 4 GB/3 CPU/NAT hiện tắt; Wireshark chưa được xác nhận. Trong lượt này đề gốc DoAn01 bị ứng dụng khác giữ mở, nên đối chiếu bản trích có SHA-256 đã xác minh và `docs/REQUIREMENTS.md`, không tuyên bố đã kiểm lại file gốc. `BaoCaoKyThuatMang.pdf` vẫn chưa tạo vì thiếu bằng chứng thật.
+
+## 2026-12-09 — Hướng dẫn M6 với đường khôi phục giờ
+
+Đối chiếu lại DoAn01 gốc: SHA-256 ff806ec2b9c2b1ab5313f2c9ab8d4f6187bbd9b0793777407687a3ee14893078 khớp REQUIREMENTS; phạm vi R-F1-05/R-M6/R-P02. Codex đọc enforcer/runtime/storage và hướng dẫn M6 hiện hành: lệch >300 giây có thể gây clock_uncertain và khóa phiên, heartbeat định kỳ 60 giây; không bảo đảm không xuất hiện màn hình đăng nhập. Hướng dẫn giữ phiên user trẻ, nâng quyền PowerShell trong phiên để lùi giờ và dùng Stopwatch khôi phục sau 150 giây, kiểm mật khẩu trước thử, giữ UTC+7, lưu đủ bốn mốc và kiểm audit. Guest Additions có thể tự đồng bộ làm gián đoạn phép thử; phải ghi đúng thời gian lệch thực. Chỉ soạn hướng dẫn trong chat; không chạy Set-Date, không chỉnh host/guest/service/DNS và chưa có kết quả M6 mới. Cần nhận ảnh/số đo/audit thực trước khi kết luận đạt.
+
+## 2026-12-09 — Chẩn đoán local không truy cập được
+
+Đối chiếu SHA-256 DoAn01 gốc khớp REQUIREMENTS; phạm vi R-A05, vận hành HTTPS và môi trường M6/D029. Chrome trên host mở /download ở localhost:8446 và trả ERR_CONNECTION_REFUSED. Socket từ môi trường Codex bị WinError 10013; thử scripts.run_server dùng cấu hình VM hiện có bị treo tại asyncio Selector socketpair (traceback faulthandler), các phiên foreground thử nghiệm đã dừng. Chưa khôi phục máy chủ thành công; không quy lỗi này cho đổi giờ guest. Kiểm tra đọc SQLite: .runtime có 4 hồ sơ/4 thiết bị, .runtime/vm có 1 hồ sơ/0 thiết bị; cần chọn lại cấu hình theo cổng URL cũ, không chuyển profile làm thay dữ liệu ghép đôi. Không sửa mã, DNS, giờ, firewall, chứng chỉ hoặc tạo lại tài khoản/khóa; chưa có nghiệm thu M6 mới. Hướng dẫn người dùng bật launcher ngoài môi trường bị hạn chế và giữ cửa sổ server mở.
+
+## 2026-12-09 — Xác định đúng cấu hình vm-test/8448 từ ảnh người dùng
+
+Ảnh PowerShell cho thấy PSSecurityException: running scripts is disabled; trước đó người dùng đã nhập CA .runtime/vm-test và mở localhost:8448/download. Hướng dẫn cũ của Codex về vm/8446 hoặc mặc định/8443 không đúng phiên lab này. Đọc cấu hình vm-test (không xuất bí mật): có SAN/allowed_hosts localhost,127.0.0.1,10.0.2.2; SQLite có 1 hồ sơ/1 thiết bị. Đề gốc SHA-256 vẫn khớp; phạm vi R-A05/R-M6 và D029. Sửa hướng dẫn chạy trực tiếp .venv/Scripts/python.exe -m scripts.run_server --config .runtime/vm-test/lab.json --host 127.0.0.1 --port 8448; không cần đổi execution policy hoặc chạy lại init/seed. Môi trường Codex đã có bằng chứng chặn socket trong lượt trước, nên chưa tuyên bố server chạy lại; chờ Uvicorn running và truy cập /download từ máy người dùng. Không chỉnh mã, DB thủ công, DNS, giờ hoặc chứng chỉ.
+
+## 2026-12-09 — Chẩn đoán mật khẩu demo vm-test không khớp
+
+Đối chiếu DoAn01 SHA-256 khớp, phạm vi R-F5-01/02. Codex dùng password_verify trên dữ liệu chỉ đọc: tài khoản parent@kidsafe.local của vm-test tồn tại nhưng mật khẩu demo trong lab.json không khớp hash đang lưu; 3 lần sai, chưa khóa, 2FA tắt. Mật khẩu file khởi tạo không bảo đảm là mật khẩu hiện hành; seed_lab chỉ thêm khi chưa có tài khoản, không ghi đè mật khẩu đã tồn tại. Việc trước đó gửi mật khẩu khởi tạo chưa đối chiếu DB là thiếu sót. Không xuất hash, không đặt lại mật khẩu, không xóa phiên hay sửa bộ đếm; hỏi người dùng có muốn đặt lại thông tin đăng nhập trước khi thay đổi. Chưa kiểm đăng nhập HTTP do socket môi trường bị hạn chế; không suy diễn ngày hay người đã đổi mật khẩu.
+
+## 2026-12-09 — Khôi phục mật khẩu phụ huynh vm-test theo đồng ý người dùng
+
+Người dùng đồng ý đặt lại parent@kidsafe.local. Đối chiếu SHA-256 DoAn01 khớp REQUIREMENTS, R-F5-01/02. Codex sao lưu nhất quán SQLite bằng backup API và sao lưu cấu hình trong thư mục riêng bị gitignore của vm-test; sinh mật khẩu ngẫu nhiên mới, lưu scrypt, xóa bộ đếm sai/locked_until, hủy 1 phiên đăng nhập cũ và cập nhật demo_password trong cấu hình để không gửi nhầm mật khẩu khởi tạo nữa. Kiểm password_verify trên hash đọc lại đạt; fail=0, không khóa, 2FA vốn tắt được giữ; số hồ sơ/thiết bị vẫn 1/1. Không ghi mật khẩu/hash vào tài liệu hoặc mã nguồn, không đổi khóa mã hóa/chữ ký hay cấu hình agent. Chưa xác minh đăng nhập HTTP/trình duyệt vì môi trường socket bị hạn chế; hướng dẫn người dùng mở /download cổng 8448, vào Đăng nhập và dùng mật khẩu mới. Chưa có kết quả M6 mới.
+
+## 2026-12-09 — Tiếp nhận ảnh M6 từ người dùng, còn thiếu audit
+
+Ảnh người dùng gửi trong chat ghi baseline quota 60 phút 10 giây/122 phút lúc khoảng 11:41; PowerShell Set-Date in 08:44:02 sau lùi 3 giờ, quota ảnh lúc đó 57 phút 58 giây; ảnh tiếp theo quota 56 phút 52 giây, Get-Date 11:45:49; ảnh cuối có dòng Da khoi phuc gio lúc 11:46:32.4964126+07:00 và quota 55 phút 31 giây, tổng vẫn 122 phút. Đây là quan sát từ ảnh, chưa phải đọc DB/trace guest. Giờ đã hiển thị trở lại trước khi finally chạy: có dấu hiệu tự đồng bộ sớm, chưa chứng minh giữ độ lệch đủ hai heartbeat. Chưa kết luận M6/R-F1-05 đạt; hướng dẫn truy vấn chỉ đọc security_audit(category=clock_discontinuity) trong C:/ProgramData/KidSafe/service/cache.db bằng runtime của guest, chỉ xuất mốc/category/drift, không đọc token/config bí mật. Chưa thực thi truy vấn trên guest hoặc thay đổi sản phẩm. DoAn01 gốc SHA-256 vẫn khớp REQUIREMENTS.
+
+## 2026-12-09 — Sửa lệnh đọc audit M6 bị thiếu uri=True
+
+Ảnh guest xác nhận cache.db, WAL/SHM và database trong cấu hình cùng đường dẫn C:/ProgramData/KidSafe/service/cache.db; quota ảnh 47 phút 24 giây. Lệnh Codex gửi trước dùng sqlite3.connect(p.as_uri() + '?mode=ro') nhưng thiếu uri=True, gây unable to open database file; đây là lỗi hướng dẫn, không phải bằng chứng log vắng hoặc ACL hỏng. Sửa thành sqlite3.connect(..., uri=True). Kiểm bằng SQLite tạm: truy vấn SELECT thành công, thao tác ghi bị từ chối do read-only; lần đầu fixture cleanup gặp file handle chưa đóng, đã sửa đóng kết nối tường minh và lượt kiểm cuối đạt. Đây chỉ là xác minh lệnh, chưa đọc được audit thực từ guest và chưa kết luận M6 đạt. Không sửa ACL, agent, DB thật hoặc chạy lại lùi giờ. SHA-256 đề gốc tiếp tục khớp REQUIREMENTS, R-F1-05/R-M6.
+
+## 2026-12-09 — Bằng chứng ảnh cho ca lùi giờ M6/R-F1-05
+
+Ảnh người dùng gửi sau khi sửa uri=True cho thấy truy vấn security_audit thành công. Bản ghi mới nhất: 2026-12-09T11:44:11.906435+07:00, category clock_discontinuity, details drift_sec=-10809.066. Mốc phù hợp lượt Set-Date in 08:44:02 ngày 09/12/2026, gần thời gian host 11:44. Quota trước thử 60:10/122 phút; sau chỉnh 57:58; sau khôi phục ở 11:46:32 là 55:31; ảnh đọc log khoảng 12:03 còn 42:13, tổng 122 phút. Các ảnh hỗ trợ ca thử cụ thể: không quan sát quota tăng và sai lệch khoảng âm 3 giờ được ghi nhận; giờ được khôi phục, tray hiển thị lại. Có thể ghi ca lùi 3 giờ đạt theo ảnh người dùng cung cấp. Không coi là đọc DB guest trực tiếp từ Codex hoặc bằng chứng nghiệm thu toàn sản phẩm. Giới hạn: giờ đã hiển thị trở lại trước finally nên không khẳng định giữ lệch suốt 150 giây; chưa đo riêng từng heartbeat, không suy rộng Windows 10/nhiều máy. Cần giữ bộ ảnh và khi bàn giao có thể bổ sung trích audit thô; không cần thử lại chỉ vì lỗi truy vấn cũ. Đối chiếu DoAn01 gốc hash khớp REQUIREMENTS; P088 yêu cầu lùi 3 giờ quota không tăng và sự kiện bị ghi nhận; P186 mô tả monotonic/đối chiếu heartbeat/ngưỡng, cơ chế mã đã đọc tại enforcer.py/runtime.py/storage.py. Codex chỉ tổng hợp bằng chứng có trong chat, không tạo số đo mới.
+
+## 2026-12-09 — Tổng hợp và cập nhật Google Docs M1–M6
+
+Đối chiếu DoAn01 gốc, SHA-256 FF806EC2B9C2B1AB5313F2C9AB8D4F6187BBD9B0793777407687A3EE14893078 khớp; ID R-M1–R-M6/R-F1-05. Đọc lại ảnh M4–M6 theo nội dung và diễn biến chat, tính CSV M4, giữ ảnh gốc. Cập nhật Google Docs 1ycdhNlGNhUs3KgxTvmpPiwrrg0Z59RnXcJLBIwsEdKM tại chỗ, thêm 15 ảnh thật, tổng 25 ảnh/7 bảng; tab danh mục có 75 tệp và phân tích riêng 24 ảnh M5/M6. Kiểm đủ 75 SHA-256; xuất DOCX/PDF 32 trang và kiểm render, sửa thụt đầu dòng bảng/header. Bản lưu native trước sửa: 1BM89eCAZpfjQxp8R07zlpMgFcHQj4itE2rXbmM7lFPg. Xem docs/RA_SOAT_MINH_CHUNG_M1_M6_2026-12-09.md và DanhMuc_MinhChung_M1-M6.csv. M1 thiếu capture; M3 chưa đủ 7 và được người dùng để sau; M4 thiếu 30 cặp policy; M5 thiếu số đo phục hồi mạng/server. M6 có ảnh hỗ trợ R-F1-05, không suy rộng mọi heartbeat/Windows. Không chạy test sản phẩm hoặc sửa cấu hình host/guest trong công việc tài liệu.
+
+## 2026-12-09 — Bổ sung bảng 30 mẫu DNS thật vào M4
+
+Theo yêu cầu người dùng, thêm Bảng 4.3 tại 4.4.1 trong Google Docs, chép trực tiếp 30 elapsed_ms của mỗi CSV M4-03-dns-no-agent.csv và M4-04-dns-agent.csv. Hai cột là hai bộ độc lập khác thời điểm, không phải đo ghép cặp; mỗi bộ 30/30 status=ok, rcode=0. Trung bình trực tiếp/agent: 44,574/5,631 ms; độ lệch chuẩn mẫu: 4,533/9,090 ms; p50: 43,242/3,428 ms; p95: 52,843/10,352 ms. Giữ mẫu agent đầu 52,668 ms. Không tạo số liệu giả lập, không dùng mẫu DNS thay policy latency; phần thiếu 30 cặp policy vẫn giữ ở 4.5/4.6. Đọc lại 93 ô khớp CSV, kiểm PDF render trang 15–16: bảng 30 lượt vừa một trang, bảng không bị cắt; native có 25 ảnh và 8 bảng, PDF mới 33 trang. SHA-256 DoAn01 gốc khớp, đối chiếu R-M4. Không nghiệm thu Windows mới và không thay cấu hình host/guest. Các bản PDF/Word đã xuất trước bổ sung này phản ánh phiên bản cũ; Google Docs là bản hiện hành.
+
+
+## 2026-12-09 — Làm gọn cách dẫn nguồn trong báo cáo
+
+Theo yêu cầu người dùng, bỏ tên CSV/ảnh/video, đường dẫn mã/DB và các ký hiệu nguồn [n] khỏi nội dung tab báo cáo Google Docs M1–M6. Viết lại các câu theo mục đích phép đo và kết quả để người đọc hiểu ngay; giữ bảng 30 lượt DNS, mọi số liệu và giới hạn policy/M1/M3/M5/M6. Danh mục tài liệu tham khảo được trình bày bằng tên tài liệu, không dùng số ngoặc vuông; tab Danh mục minh chứng giữ tên tệp phục vụ tra cứu. Đọc lại nội dung: không còn ký hiệu nguồn [n] hoặc tên tệp/đường dẫn nguồn trong phần báo cáo; 25 ảnh và 8 bảng được giữ. Xuất kiểm PDF 32 trang, kiểm phần M4 trên trang 14–15. SHA-256 đề gốc khớp; ID liên quan R-M1–R-M6/R-F1-05. Đây là biên tập tài liệu, không thay đổi số đo hoặc chạy nghiệm thu mới. Google Docs là bản hiện hành; các bản tải xuất trước không tự đồng bộ.
+
+
+## 2026-12-09 — Vẽ lại và thay sơ đồ luồng DNS M1
+
+Người dùng yêu cầu dùng Higgsfield để thay Hình 1.1 cho rõ hơn và đúng đề. SHA-256 DoAn01 gốc khớp FF806EC2B9C2B1AB5313F2C9AB8D4F6187BBD9B0793777407687A3EE14893078; đối chiếu P171/R-M1. Đã thử Higgsfield: xác thực thành công, tra model và báo giá GPT Image 2.6 SVG là 2 credit, nhưng generate_image trả Requires basic plan or higher, không nhận job ID hoặc kết quả. Đã thông báo hạn chế cho người dùng, không tuyên bố ảnh do Higgsfield tạo. Hoàn thành mục tiêu bằng bản vẽ vector được dựng cục bộ: docs/report-assets/m1-dns-flow/KidSafe_M1_Luong_DNS.svg và PNG 3200x2360; manifest ghi đúng phương pháp. Luồng chính có browser → Windows stub → agent DNS proxy → chuẩn hóa/tra policy; nhánh chặn tạo NXDOMAIN, RCODE=3 và trả cùng transaction ID qua proxy → stub → browser, không lên upstream; nhánh được phép giải thích cache/upstream và đường phản hồi. Dùng chữ Arial, ba màu phân biệt, mũi tên không giao chữ; kiểm trực quan và nới khung tránh chữ chạm viền. Thay đúng inline image đầu tiên trong Google Docs, giữ chú thích, tổng 25 ảnh/8 bảng. Kiểm PDF 32 trang, hình và chú thích nằm cùng trang 1; nội dung mục 1.2/1.3 giữ nguyên. Đây là sơ đồ giải thích, không thay capture Wireshark hoặc nghiệm thu R-M1; không chạy lại DNS/service hay sửa cấu hình sản phẩm.
+
+
+## 2026-12-09 — Biên tập Chương 2 và phụ lục bằng hướng dẫn Humanizer
+
+Người dùng yêu cầu cài humanizer.skill và biên tập Google Docs Chương 2 (1VnbncfZqk_gnrCGgonzw_IlHTg7ffto0__uk7Y-oJyM) cùng phụ lục M1–M6 (1ycdhNlGNhUs3KgxTvmpPiwrrg0Z59RnXcJLBIwsEdKM). Đã đối chiếu DoAn01 gốc, SHA-256 FF806EC2B9C2B1AB5313F2C9AB8D4F6187BBD9B0793777407687A3EE14893078 khớp; R-A01–06/R-P01–05/R-M1–M6/R-F1-05, D038/D050. Bản humanizer.skill có trên máy tại D:/Download là ZIP 14097 byte, SHA-256 8ca103d67ea1659655d9249b044c4da30f272a16189f1a295b211d8362f33de1, chỉ có SKILL.md/giấy phép; đọc đầy đủ hướng dẫn v4.0.0 trước khi dùng. Bản tải mới trong Library có cùng tên/kích thước nhưng chưa so được byte do bộ đọc không tạo được thư mục; không khẳng định đã xác minh hai bản giống hệt.
+
+Cài cá nhân chưa hoàn tất: thao tác tạo thư mục cài bị Access denied; phương án checkout dự phòng không kết nối được host lưu skill. Không stage/push/validate hoặc tuyên bố cài thành công; không chép một bản vào scratch để gọi là đã cài. Đã thông báo hạn chế và tiếp tục phần biên tập độc lập bằng hướng dẫn đọc được từ bản cục bộ. Không chạy script trong gói skill hay cài dependency.
+
+Lưu bản sao native trước khi sửa: Chương 2 https://docs.google.com/document/d/19a5XWMMF_EIpvrLiBkRykF5RNaajR_9jwokJJMH4m_E ; phụ lục https://docs.google.com/document/d/1cOUSMYWDflAyIX0W1p94zij1nX3rfyIauyDGt3SI-FI . Đọc toàn bộ hai tài liệu, gồm bảng và tab danh mục. Viết lại 25 đoạn Chương 2 (12 tiểu mục) và 63 đoạn phụ lục (M1–M6), bỏ lặp/câu phòng thủ, làm rõ chủ thể và quan hệ nguyên nhân. Giữ riêng ca user thường M3 với admin/SCM recovery M5; không thay số đo hay nâng mức nghiệm thu. Các số kỹ thuật, command/field/lời nhắn cần đối chiếu được giữ; tên tệp/ký hiệu nguồn đã bỏ theo yêu cầu trước không được đưa lại vào nội dung chính.
+
+Kiểm đọc lại đủ 25/25 và 63/63 đoạn mới; so sánh nội dung tất cả bảng và ID ảnh trước/sau khớp: Chương 2 có 1 ảnh/2 bảng, phụ lục 25 ảnh/8 bảng. Kiểm PDF render toàn bộ 5 trang Chương 2 và 32 trang phụ lục. Thử chỉnh ngắt trước bảng Chương 2 tạo trang trắng đã được hoàn nguyên; bản cuối không có trang trắng, header bảng được lặp khi bảng qua trang. Sửa style đoạn mở đầu phụ lục về body text để không thành heading trong outline. Giữ bảng 30 mẫu DNS, số đo 3,48 giây, quota M6 và audit -10809.066; giữ các phần thiếu capture M1, ≥7 kỹ thuật M3, 30 cặp policy M4, phục hồi mạng/server M5 và giới hạn heartbeat M6. Không chạy nghiệm thu Windows/mạng mới hoặc sửa mã sản phẩm/cấu hình host. Google Docs là hai bản hiện hành; bản tải Word/PDF cũ không tự cập nhật.
+
+
+## 2026-12-09 — Rà lại phần thiếu minh chứng theo đúng phạm vi M1–M6
+
+Đọc lại Google Docs hiện hành và bộ tệp, đối chiếu DoAn01 gốc SHA-256 khớp, đặc biệt P171/P177/P180/P183/P186. Kết luận: M1 cần ảnh query/response Wireshark cùng ID (pcapng nên lưu kèm, không biến tệp raw thành điều kiện riêng do đề không nêu); M2 đủ nội dung; M3 chọn user Windows thường thứ hai rồi Safe Mode để có bảy nhóm không tính proxy lab thành proxy công cộng, không chọn boot USB; M4 chỉ còn 30 cặp mốc/thống kê policy, giữ CPU/RAM/DNS đã có; M5 cần hai thời gian phục hồi mạng/server, giữ ca service 3,48 giây; M6 đã có mô tả và ca lùi giờ/audit, trace riêng từng heartbeat là minh chứng bổ sung. Mốc 150 giây là lựa chọn script, không phải yêu cầu đề. Đã đính chính phần giới hạn và ô trạng thái M6 trong Google Docs, bổ sung rõ server_time nhận qua từng heartbeat theo agent/sync.py và runtime.py; không tạo kết quả thử mới.
+
+Tạo docs/HuongDan_BoSung_MinhChung_HienTai.md, hướng dẫn lab vm-test/8448, tài khoản standard mới, đăng xuất hẳn user cũ, ghi cả service/tray/DNS và hai miền đối chứng; không cài lại/ghép đôi agent cho user mới để tránh che mất phạm vi thử. Safe Mode dùng khởi động một lần, mật khẩu Windows, không dùng Safe boot cố định hoặc boot host. M1 dùng loopback/Npcap, tách truy vấn browser khỏi nslookup đối chứng. M4/M5 dùng video cùng trục thời gian; giữ lỗi/timeout và giới hạn độ trễ quan sát log. Tra tài liệu chính thức Microsoft/Wireshark để đối chiếu UI và tham số. Không tạo user, đổi boot, sửa mạng hay chạy nghiệm thu trên host/guest trong lượt hướng dẫn. Ảnh mới vẫn chờ người dùng thực hiện và cung cấp.
+
+
+
+## 2026-12-09 - Bổ sung minh chứng thực nghiệm M1
+
+Đọc 11 tệp người dùng đã lưu tại D:\KidSafe-M1, sao chép nguyên trạng vào Ảnh minh chứng/KidSafe-M1 và kiểm tra SHA-256 từng tệp khớp. Đối chiếu DoAn01.docx gốc: SHA-256 FF806EC2B9C2B1AB5313F2C9AB8D4F6187BBD9B0793777407687A3EE14893078, yêu cầu R-M1. Kiểm tra nhị phân hai pcapng: mỗi tệp 4 gói UDP DNS. IPv4 127.0.0.1 có ID 0x0002/0x0003, IPv6 ::1 có A ID 0xff52 và AAAA ID 0x9c7e; cả bốn phản hồi giữ ID/cổng tương ứng, RCODE=3, Answer Count=0. Timestamp raw thuộc ngày 06/12 và 07/12 theo UTC+07; không gộp với ảnh bổ sung 09/12 có ID 0x6f52/0xc031. Chưa nhận raw của lượt 09/12. Không chạy lại nghiệm thu DNS/Windows hay đổi cấu hình host/VM.
+
+Google Docs phụ lục được sửa tại chỗ: thêm Hình 1.2 rule chặn, Hình 1.3 DNS adapter, Hình 1.4 hai cặp query/response IPv6, Hình 1.5 ảnh bổ sung 09/12. Viết lại mục 1.3, thêm 1.4 và 1.5; sửa câu dẫn 1.1, tham chiếu đối chứng 3.1 và dòng M1 trong bảng tổng hợp để bỏ trạng thái thiếu capture đã lỗi thời. M1 có mô hình và ảnh bắt gói theo yêu cầu; không suy ra từ loopback rằng không có truy vấn upstream, mọi client đều bị cưỡng chế hoặc các lượt khác thời điểm có điều kiện giống nhau. Không dùng ảnh Edge policy để thay bằng chứng DNS; ảnh Firefox tải được Example Domain và lượt không có gói được giữ trong danh mục với vai trò rõ ràng.
+
+Tab danh mục và CSV có 86 tệp: 70 ảnh, 6 CSV, 5 script, 1 video, 2 văn bản, 2 pcapng. Báo cáo có 29 ảnh/8 bảng; giữ 25 ID ảnh cũ và nội dung các bảng ngoài hai ô kết luận M1. Ảnh mới nhất mang đuôi PNG nhưng thực tế là WEBP; tạo bản PNG để nhúng, so sánh toàn bộ pixel RGBA khớp, giữ nguyên bản gốc. Manifest tại docs/report-assets/m1-evidence/manifest.json lưu nguồn/hash/role/raw packet fields. Đọc lại native, xuất PDF 35 trang và kiểm các trang M1: ảnh/chú thích cùng trang, chỉnh thụt lề ảnh và chuyển mục 1.4 sang đầu trang để không tách đoạn. Google Docs là bản hiện hành; bản Word/PDF đã giao ở các lượt trước chưa tự cập nhật.

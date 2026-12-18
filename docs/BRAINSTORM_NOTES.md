@@ -1,5 +1,9 @@
 # Sổ brainstorming KidSafe
 
+## 2026-12-05 — Phân công và hồ sơ nghiệm thu
+
+Người dùng cung cấp Cao, Phong (người yêu cầu), Nguyên, Vĩnh: Phong nội dung 4.3 và F1–F2, Vĩnh F3–F5, bàn giao ảnh qua Drive cho Cao/Nguyên viết báo cáo; Nguyên phần 6/M1–M6, Cao demo 5–7 phút. Đã soạn docs/PhanCong_NghiemThu_BaoCao_Video_KidSafe.docx gồm 4 mục theo yêu cầu. D021 để trống phân công được thay bằng phương án mới, chưa có % đóng góp/tên đầy đủ/MSSV. Nhiệm vụ bổ sung là đề xuất của Codex, không phải việc đã làm. Đã báo xung đột R-C01/P007 (đề 3 người, phương án 4 người); tài liệu dùng nội bộ, cần giảng viên xác nhận quy mô trước nộp chính thức. Không tự tạo Drive hoặc tải dữ liệu lên Drive.
+
 ## 2026-12-04 · Giờ dùng máy và lời xin của con
 
 Người dùng chọn 120 phút ngày thường, 150 phút thứ Bảy, Chủ nhật và các ngày lễ do ba mẹ chọn. Người dùng yêu cầu hiển thị số phút còn trên tổng được cấp, cho con tự nhập số phút kèm lời nhắn, nhóm hoạt động ứng dụng/web và nhắc ở 10/5 phút. Đề còn yêu cầu mốc 1 phút (R-F1-04). Codex dùng giới hạn sẵn có của lệnh cộng giờ là 1–1440 phút và giới hạn lời nhắn 200 ký tự như phản hồi của phụ huynh.

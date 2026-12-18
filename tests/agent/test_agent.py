@@ -470,7 +470,9 @@ def test_real_ipc_rejects_browser_origin_and_wrong_token():
     try:
         for headers in ({'Authorization': 'Bearer bad'}, {'Authorization': 'Bearer ' + 'x' * 40, 'Origin': 'https://example.com'}):
             connection = http.client.HTTPConnection('127.0.0.1', ipc.server.server_address[1], timeout=2)
-            connection.request('POST', '/lease', '{}', headers)
+            # No body: the server refuses before reading one, and Windows may reset a
+            # connection closed with unread data before the client sees the 403.
+            connection.request('POST', '/lease', '', headers)
             response = connection.getresponse()
             response.read()
             assert response.status == 403
