@@ -323,6 +323,9 @@ def test_deletion_blocks_old_upload_and_supports_offline_cleanup(lab):
     assert len(pending) == 1 and pending[0]['payload']['type'] == 'delete_data'
     assert client.post(f"/api/device/commands/{pending[0]['payload']['id']}/ack", json={}, headers=auth(device)).status_code == 200
     assert client.get('/api/device/policy', headers=auth(device)).status_code == 401
+    assert client.post('/api/device/refresh', json={'device_id': device['device_id'], 'refresh_token': device['refresh_token']}).status_code == 401
+    with app.state.database.session() as db:
+        assert not db.scalars(select(DeviceToken).where(DeviceToken.device_id == device['device_id'], DeviceToken.kind == "refresh")).all()
 
 
 def test_revocation_cleanup_only_and_then_child_deletion(lab):

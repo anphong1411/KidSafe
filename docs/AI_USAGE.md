@@ -1,5 +1,7 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
+**28/12/2026 · Minh chứng chương 5 của Vĩnh.** Codex hỗ trợ đối chiếu mục 5 của DoAn01, điều khiển máy ảo thử nghiệm, chạy pytest, đo thời gian, chụp cửa sổ VM và web, kiểm tra CSV/JSON, tổng hợp bảng STRIDE và ASVS, cập nhật năm báo cáo Google Docs và bản cục bộ. Ảnh PowerShell ghi rõ tên tệp khi hiển thị lại dữ liệu đã đo. Phân biệt giờ đo với giờ chụp và kiểm thử cô lập với dịch vụ đã cài. [Nhật ký kiểm chứng](IMPLEMENTATION_LOG.md) ghi giới hạn và các kết quả chưa đạt. Không dùng hình tạo sinh thay ảnh thử và không thay đổi mã sản phẩm.
+
 **2026-12-18 · Rà soát bài nộp.** Dùng Claude Code (Claude Opus 5.5) đối chiếu đề với bản git `0731c20`, đọc mã tìm lỗi, bổ sung script dữ liệu mẫu, sửa script kiểm tra, test và tài liệu. Mã app giữ nguyên theo quyết định của người dùng. Đã chạy 199 test và thử máy chủ HTTPS cục bộ. Kết quả nghiệm thu VM được trích từ nhật ký của nhóm, AI không chạy lại. Nhóm cần tự xem lại thay đổi trước khi nộp. [Nhật ký](IMPLEMENTATION_LOG.md)
 
 ## 2026-12-05 — Hỗ trợ phân công và hướng dẫn hồ sơ

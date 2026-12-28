@@ -950,7 +950,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cleanup = any(json.loads(c.payload)["type"] == "delete_data" for c in db.scalars(select(Command).where(Command.device_id == device.id, Command.ack == False)))
         if token.expires <= now() and not cleanup:
             raise HTTPException(401, "Refresh token expired")
-        if device.revoked and not cleanup and not device.deleted_ack:
+        if device.revoked and not cleanup:
             raise HTTPException(401, "Device revoked")
         db.execute(delete(DeviceToken).where(DeviceToken.device_id == device.id))
         return tokens(db, device)
@@ -1469,6 +1469,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 child.version += 1
         if payload["type"] == "delete_data":
             device.deleted_ack, device.revoked = True, True
+            db.execute(delete(DeviceToken).where(DeviceToken.device_id == device.id, DeviceToken.kind == "refresh"))
             device.observed_apps = "[]"
             device.fingerprint_hash = digest(f"purged:{device.id}")
             child = db.get(Child, device.child_id)
