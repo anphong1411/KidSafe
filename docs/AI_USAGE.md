@@ -1,8 +1,8 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
-**29/12/2026 · Quay lại video demo hai màn hình.** Antigravity quay lại toàn bộ bản demo song song web phụ huynh (`1280×720`) và máy ảo Windows 11 `KidSafe-Child01` (`1280×720`) bằng Playwright CDP screencast và `VBoxManage screenshotpng`, ghép thành `KidSafe-Demo-2026-12-29.mp4` (`2560×720`, `30 fps`, `05:16.60`, không tiếng/phụ đề), kiểm tra giải mã và khung hình, tải lên Google Drive `DEMO-MMT` (`1_46w2ofzZ0AJlDX6CZC9TwcAbByCKOr2`), chuyển hai mục cũ vào thùng rác Drive và xóa toàn bộ tệp tạm trong `.tmp/`. Không sửa mã sản phẩm. [Chi tiết](IMPLEMENTATION_LOG.md#quay-demo-kidsafe).
+**29/12/2026 · Khôi phục bản demo trước trên Drive.** Theo yêu cầu người dùng, đã khôi phục `KidSafe-Sanh-Khoa.mp4` (`1_QSxuc0UFVcUtjrbBzm4vYSJaaC820BR`) và đủ 11 clip trong `11 canh raw` (`1aCposfRQhETiDh1Bi8hHLUFuwdwizGvN`) trên Drive `DEMO-MMT`, đồng thời chuyển bản quay lại `KidSafe-Demo-2026-12-29.mp4` (`1_46w2ofzZ0AJlDX6CZC9TwcAbByCKOr2`) vào thùng rác Drive (có thể khôi phục). Không sửa mã sản phẩm. [Chi tiết](IMPLEMENTATION_LOG.md#quay-demo-kidsafe).
 
-**29/12/2026 · Quay demo (lượt đầu, đã thay thế).** Codex điều khiển web và máy ảo thử nghiệm, đồng bộ hai màn hình, ghép và kiểm tra 11 cảnh cũ (`KidSafe-Sanh-Khoa.mp4`, đã chuyển vào thùng rác Drive sau khi thay bằng bản mới). Bản raw không có tiếng hoặc phụ đề. Không sửa mã sản phẩm.
+**29/12/2026 · Quay demo (bản hiện hành sau khôi phục).** Codex điều khiển web và máy ảo thử nghiệm, đồng bộ hai màn hình, ghép và kiểm tra 11 cảnh (`KidSafe-Sanh-Khoa.mp4`). Cảnh 9 và 10 kết hợp thao tác trực tiếp với báo cáo và ảnh thực nghiệm có sẵn. Bản raw không có tiếng hoặc phụ đề. Nhóm sẽ tự lồng tiếng. Không sửa mã sản phẩm.
 
 **29/12/2026 · Kịch bản video.** Codex đối chiếu phân công, đề gốc, báo cáo F1–F5 và phụ lục mạng. Theo yêu cầu của nhóm, Codex cập nhật thao tác, lời đọc và chú thích cho 11 cảnh trong Google Docs và [bản trong kho mã](DEMO_REVIEW_2026-12-29.md). Đã kiểm tra các mốc thời gian, nội dung lưu trên Docs và cách ngắt trang của bản xuất PDF. Chưa kiểm chứng video thành phẩm.
 
