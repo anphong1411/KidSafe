@@ -1,5 +1,27 @@
 # Nhật ký triển khai thực tế
 
+## Quay demo KidSafe
+
+Bản hiện hành là `KidSafe-Sanh-Khoa.mp4`. Web phụ huynh ở bên trái, Windows của con ở bên phải. Hai luồng dùng chung đồng hồ trên máy chủ. Con trỏ trong bản dựng đi theo tọa độ thao tác. Các cảnh được sắp theo chức năng nên đồng hồ hệ thống có thể nhảy giữa các cảnh. Dùng tên Sanh Khoa cho hồ sơ và tên hiển thị của thiết bị trong dữ liệu thử. Bộ cài tự lấy tên Windows, nên sau khi ghép đã đặt lại tên hiển thị qua lớp dữ liệu của máy chủ lab. Tên hệ điều hành không đổi.
+
+Ngày 29/12/2026, dùng `scripts/run_server.py`, `scripts/seed_lab.py`, web phụ huynh và máy ảo Windows 11 KidSafe-Child01. Đã kiểm tra bản DoAn01 trong Downloads khớp SHA-256 ở REQUIREMENTS. Bản quay gắn với R-D08, R-F1-04, R-F2-02, các nhóm F1–F5 và M1, M4. Ghi trực tiếp từ Chromium và màn hình VirtualBox. Máy ảo dùng tài khoản thường, bộ cài 1.3.1 và hồ sơ thử. Gỡ cài đặt bằng trình gỡ có xác thực phụ huynh sau khi quay.
+
+| Bắt đầu | Cảnh và lưu ý cho lời đọc |
+| --- | --- |
+| 00:00 | Trang tải, đăng nhập và ứng dụng của con. |
+| 00:20 | Tệp kết nối, xác nhận ghép đôi và thiết bị. Lược phần nhập mã và mật khẩu. |
+| 00:55 | Lưu hạn mức, tắt ô lịch hiện tại và quan sát máy khóa. |
+| 01:35 | Cảnh báo 10, 5 và 1 phút, sau đó khóa. Giảm quỹ giữa các trích đoạn để đi đến từng mốc. Không dùng thời lượng video để đo khoảng cách giữa các cảnh báo. |
+| 02:20 | So khớp mã băm, đóng game.exe và hiện giải thích. Đối chiếu www.lego.com trước và sau khi chặn miền cha, rồi xem kết quả DNS của SafeSearch. |
+| 03:05 | Duyệt yêu cầu 10 phút, quỹ tăng từ 96 lên 106 phút. Cộng nhanh 15 phút lên 121 phút, khóa và mở khóa từ xa rồi trở về lịch thường. |
+| 03:55 | Báo cáo ngày, tuần, lượt chặn, nhật ký từ hai phía và thao tác xuất CSV. |
+| 04:35 | Ngắt mạng VM lúc 15:16:03, gửi yêu cầu 15 phút lúc 15:16:15, nối lại lúc 15:16:19. Khi làm mới lúc 15:16:33, web đã hiện đúng lời nhắn. |
+| 05:10 | Xem lại báo cáo ngày 28/12 về lùi đồng hồ, lưu và xóa dữ liệu. Mở phần Minh bạch & dữ liệu trên web. Không đổi giờ hoặc xóa hồ sơ trong lượt quay mới. |
+| 05:40 | Đối chiếu kết quả pytest trước bản vá F5-04, ảnh Wireshark và số liệu DNS đã có. Máy ảo hiển thị kiểm tra dịch vụ đang chạy và truy vấn trực tiếp tới proxy. example.org bị chặn qua ::1 và coursera.org trả về IP qua 127.0.0.1. |
+| 06:15 | Lịch sử xin giờ, đồng hồ và trang tải. Kết thúc lúc 06:30. |
+
+Đã giải mã 11.700 khung hình của bản ghép H.264 2560 × 960, 30 fps. Một luồng hình, không âm thanh hay phụ đề theo yêu cầu. Máy ảo ghi ở 1024 × 768 và web ở 1120 × 840. Đã đối chiếu SHA-256 của cả 12 tệp trên Drive với bản cục bộ và chuyển 12 video cũ vào thùng rác Drive. SHA-256 bản ghép `02bb6499abdd7e9c51f4cfccb2af2368901d130c43d1f3082d883a1a936606ca`. Chưa có bản nộp kèm lời đọc.
+
 ## 29/12/2026 · Đối chiếu kịch bản trước khi quay
 
 Đã sửa [kịch bản 11 cảnh](DEMO_REVIEW_2026-12-29.md) trong Google Docs và kho mã sau khi đối chiếu DoAn01 P061–066, P074–161, P165–186 và P220–222, các nhóm R-A, R-P, R-F1–F5, R-M1–M6, R-D08 và báo cáo thực nghiệm. Bản đề trong Downloads khớp SHA-256 của ma trận. Kịch bản tách cảnh ngoài lịch, hết quỹ và khóa từ xa, làm rõ phút lưu bài, hai lớp lọc web và giới hạn của số đo chính sách.

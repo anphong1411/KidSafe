@@ -1,5 +1,7 @@
 # Khai báo sử dụng AI cho đồ án KidSafe
 
+**29/12/2026 · Quay demo.** Codex điều khiển web và máy ảo thử nghiệm, đồng bộ hai màn hình, ghép và kiểm tra [11 cảnh](IMPLEMENTATION_LOG.md#quay-demo-kidsafe). Cảnh 9 và 10 kết hợp thao tác trực tiếp với báo cáo và ảnh thực nghiệm có sẵn. Bản raw không có tiếng hoặc phụ đề. Nhóm sẽ tự lồng tiếng. Không sửa mã sản phẩm.
+
 **29/12/2026 · Kịch bản video.** Codex đối chiếu phân công, đề gốc, báo cáo F1–F5 và phụ lục mạng. Theo yêu cầu của nhóm, Codex cập nhật thao tác, lời đọc và chú thích cho 11 cảnh trong Google Docs và [bản trong kho mã](DEMO_REVIEW_2026-12-29.md). Đã kiểm tra các mốc thời gian, nội dung lưu trên Docs và cách ngắt trang của bản xuất PDF. Chưa kiểm chứng video thành phẩm.
 
 **28/12/2026 · Minh chứng chương 5 của Vĩnh.** Codex hỗ trợ đối chiếu mục 5 của DoAn01, điều khiển máy ảo thử nghiệm, chạy pytest, đo thời gian, chụp cửa sổ VM và web, kiểm tra CSV/JSON, tổng hợp bảng STRIDE và ASVS, cập nhật năm báo cáo Google Docs và bản cục bộ. Ảnh PowerShell ghi rõ tên tệp khi hiển thị lại dữ liệu đã đo. Phân biệt giờ đo với giờ chụp và kiểm thử cô lập với dịch vụ đã cài. [Nhật ký kiểm chứng](IMPLEMENTATION_LOG.md) ghi giới hạn và các kết quả chưa đạt. Không dùng hình tạo sinh thay ảnh thử và không thay đổi mã sản phẩm.
