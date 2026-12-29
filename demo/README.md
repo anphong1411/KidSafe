@@ -1,5 +1,7 @@
 # Demo KidSafe
 
+Khi quay `demo/video.mp4`, xem [kịch bản 11 cảnh dài 6 phút 30 giây](../docs/DEMO_REVIEW_2026-12-29.md) để chuẩn bị thao tác, lời đọc và số liệu cho từng cảnh.
+
 Để mở web phụ huynh trên máy chính và chạy ứng dụng của con trong Windows VM, làm theo [hướng dẫn sử dụng trên một máy tính](../README.md).
 
 **Xem trước online cho nhóm**. Gói Streamlit riêng có trang đăng nhập và giao diện phụ huynh với dữ liệu mẫu. Xem [cách đóng gói và deploy](streamlit_preview/README.md).

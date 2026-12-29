@@ -1,5 +1,11 @@
 # Nhật ký triển khai thực tế
 
+## 29/12/2026 · Đối chiếu kịch bản trước khi quay
+
+Đã sửa [kịch bản 11 cảnh](DEMO_REVIEW_2026-12-29.md) trong Google Docs và kho mã sau khi đối chiếu DoAn01 P061–066, P074–161, P165–186 và P220–222, các nhóm R-A, R-P, R-F1–F5, R-M1–M6, R-D08 và báo cáo thực nghiệm. Bản đề trong Downloads khớp SHA-256 của ma trận. Kịch bản tách cảnh ngoài lịch, hết quỹ và khóa từ xa, làm rõ phút lưu bài, hai lớp lọc web và giới hạn của số đo chính sách.
+
+Kiểm tra sau khi lưu cho thấy các mốc nối tiếp từ 00:00 đến 06:30, tổng 390 giây. Phần phân công, khung báo cáo và các liên kết đến tiêu đề cũ được giữ nguyên. Ba trang cuối của bản PDF xuất từ Google Docs chứa đủ 11 cảnh. Chưa quay hoặc kiểm chứng video thành phẩm. Đợt này dùng số liệu đã có, không chạy lại VM. Khi dọn cache cục bộ, đã đối chiếu SHA-256 của 115 tệp minh chứng trước và sau, tất cả đều khớp.
+
 ## 28/12/2026 · Kiểm thử và đối chiếu minh chứng F1–F5
 
 Đối chiếu mục 5 với [ma trận yêu cầu](REQUIREMENTS.md) và quyết định D038, D050, D065. Đường dẫn cũ trên ổ D không có trên máy này. Bản DoAn01.docx do người dùng cung cấp trong Downloads có SHA-256 `FF806EC2B9C2B1AB5313F2C9AB8D4F6187BBD9B0793777407687A3EE14893078`, khớp bản trích. VirtualBox KidSafe-Child01 chạy Windows 11 Pro x64 build 26300, User thường, dịch vụ LocalSystem, KidSafe 1.3.1, HTTPS qua NAT cổng 8446. Giờ dưới ảnh tính theo máy chủ UTC+7. Thời gian sự kiện trong JSON có thể ở UTC. So độ trễ trên cùng đồng hồ đơn điệu.
