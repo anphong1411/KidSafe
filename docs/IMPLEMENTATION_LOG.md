@@ -2,7 +2,28 @@
 
 ## Quay demo KidSafe
 
-Bản hiện hành là `KidSafe-Sanh-Khoa.mp4`. Web phụ huynh ở bên trái, Windows của con ở bên phải. Hai luồng dùng chung đồng hồ trên máy chủ. Con trỏ trong bản dựng đi theo tọa độ thao tác. Các cảnh được sắp theo chức năng nên đồng hồ hệ thống có thể nhảy giữa các cảnh. Dùng tên Sanh Khoa cho hồ sơ và tên hiển thị của thiết bị trong dữ liệu thử. Bộ cài tự lấy tên Windows, nên sau khi ghép đã đặt lại tên hiển thị qua lớp dữ liệu của máy chủ lab. Tên hệ điều hành không đổi.
+### Bản hiện hành (`KidSafe-Demo-2026-12-29.mp4`)
+
+Theo yêu cầu quay lại video thực tế (hai màn hình song song, không skip đoạn ghép đôi, không dùng terminal cho chặn web/app, bổ sung xuất báo cáo CSV, thao tác tự nhiên như người dùng, không phụ đề/thuyết minh), đã dựng bản mới trên lab cô lập (`https://localhost:8446`, hồ sơ `Sanh Khoa`, máy ảo Windows 11 `KidSafe-Child01` tài khoản `User`, bộ cài `1.3.1`, Google Chrome thật và hai ứng dụng GUI `game.exe` / `study.exe`).
+
+- **Tệp bàn giao trên Google Drive `DEMO-MMT`:** `KidSafe-Demo-2026-12-29.mp4` — ID `1_46w2ofzZ0AJlDX6CZC9TwcAbByCKOr2`, [mở trên Drive](https://drive.google.com/file/d/1_46w2ofzZ0AJlDX6CZC9TwcAbByCKOr2/view?usp=drivesdk).
+- **Thông số kỹ thuật:** H.264 (`avc1`), `2560×720` (trái `1280×720` web phụ huynh, phải `1280×720` VM Windows 11), `30 fps`, thời lượng **`05:16.60`**, **`10,946,401` byte (`10.44 MB`)**, `+faststart`, không âm thanh và không phụ đề.
+- **SHA-256:** `A164B480C26A871E1893A236B569F5D59284B65BAA8C6678C2E793727B235139`.
+- **Trình tự cảnh đã cắt ghép liền mạch:**
+  1. Trang tải `/download`, cuộn giới thiệu, đăng nhập `/login`, tổng quan phụ huynh.
+  2. Tạo hồ sơ `Sanh Khoa`, tải tệp `.kidsafe`, tạo mã ghép đôi, mở `Downloads`, chạy `KidSafe-Setup-x64.exe` `1.3.1` (UAC, giấy phép, cài đặt) cho tới khi cửa sổ `KidSafe · Kết nối thiết bị` mở.
+  3. Tạo mã `QCHHX76W`, nhập đầy đủ đường dẫn `.kidsafe` và mã `QCHHX76W` trực tiếp trên cửa sổ ghép đôi, bấm `Cài và ghép đôi`, hiện `"Đã kết nối thành công."` và `"Thiết bị KIRIGAYA đã ghép đôi thành công."`
+  4. Đổi hạn mức ngày thường `120 → 100`, tắt ô lịch hiện tại khiến Windows khóa trực tiếp, bật lại lịch và mở khóa.
+  5. Chặn `game.exe` theo SHA-256: `KidSafe · Đã chặn game.exe` hiện trực tiếp trong khi `study.exe` (Character Map) vẫn mở.
+  6. Google Chrome thật trên VM mở `www.lego.com` (`This page is blocked`), `coursera.org` (mở bình thường), và `google.com/safesearch` (SafeSearch bị khóa bật song song với công tắc `Bật SafeSearch` bên web phụ huynh).
+  7. Trẻ gửi yêu cầu xin thêm 10 phút; phụ huynh bấm `Cộng +15 phút`, `Khóa máy ngay` (Windows khóa trực tiếp) và `Mở khóa` (hiện banner mở máy tạm thời đến hết hôm nay).
+  8. Trẻ gửi yêu cầu `"Em muon doc not tai lieu a"`, phụ huynh phản hồi `"Ok con doc xong roi nghi nhe"` và bấm `Đồng ý +10 phút` (app Windows tăng trực tiếp `145 → 155 phút` kèm thông báo toast); mở **Báo cáo** (7 ngày, 4 tuần, thống kê chặn), bấm **`Xuất CSV`** tải `Bao-cao-Sanh-Khoa.csv` (`870` byte) và mở xem trước bảng + nội dung CSV gốc ngay trên màn hình phụ huynh; mở nhật ký **`Hoạt động & Thay đổi`**, duyệt tab app Windows của con và kết thúc ở Tổng quan.
+- **Kiểm chứng:** Giải mã toàn bộ tệp bằng ffmpeg (`-v error -f null -`) không lỗi; kiểm tra trực quan khung hình của từng cảnh (gồm quay lại cảnh 6 sạch hoàn toàn không còn hộp lỗi `C:\Program`) và 8 khung hình trải suốt tệp ghép cuối. Đã chuyển `KidSafe-Sanh-Khoa.mp4` (`1_QSxuc0UFVcUtjrbBzm4vYSJaaC820BR`) và thư mục `11 canh raw` (`1aCposfRQhETiDh1Bi8hHLUFuwdwizGvN`) vào thùng rác Drive; xác minh `DEMO-MMT` chỉ còn `KidSafe-Demo-2026-12-29.mp4`. Đã tắt server demo `8446` và xóa toàn bộ tệp tạm `.tmp/`.
+- **Giới hạn:** Video không có âm thanh/phụ đề theo yêu cầu lượt này (lưu ý nếu đối chiếu R-D08 cần thuyết minh/phụ đề thì nhóm bổ sung sau). Bản ghép lưu tạm tại `.tmp/` đã xóa sau khi tải lên Drive; bản chuẩn nằm trên Drive. Máy ảo `KidSafe-Child01` giữ nguyên trạng thái đã cài lab `1.3.1` sau khi quay.
+
+### Lưu trữ lượt quay đầu (`KidSafe-Sanh-Khoa.mp4`, đã chuyển vào thùng rác Drive)
+
+Bản cũ (đã thay thế bởi `KidSafe-Demo-2026-12-29.mp4`): web phụ huynh ở bên trái, Windows của con ở bên phải. Hai luồng dùng chung đồng hồ trên máy chủ. Con trỏ trong bản dựng đi theo tọa độ thao tác. Các cảnh được sắp theo chức năng nên đồng hồ hệ thống có thể nhảy giữa các cảnh. Dùng tên Sanh Khoa cho hồ sơ và tên hiển thị của thiết bị trong dữ liệu thử. Bộ cài tự lấy tên Windows, nên sau khi ghép đã đặt lại tên hiển thị qua lớp dữ liệu của máy chủ lab. Tên hệ điều hành không đổi.
 
 Ngày 29/12/2026, dùng `scripts/run_server.py`, `scripts/seed_lab.py`, web phụ huynh và máy ảo Windows 11 KidSafe-Child01. Đã kiểm tra bản DoAn01 trong Downloads khớp SHA-256 ở REQUIREMENTS. Bản quay gắn với R-D08, R-F1-04, R-F2-02, các nhóm F1–F5 và M1, M4. Ghi trực tiếp từ Chromium và màn hình VirtualBox. Máy ảo dùng tài khoản thường, bộ cài 1.3.1 và hồ sơ thử. Gỡ cài đặt bằng trình gỡ có xác thực phụ huynh sau khi quay.
 

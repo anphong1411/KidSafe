@@ -1,6 +1,8 @@
 # Trạng thái dự án và điểm tiếp tục
 
-**29/12/2026 · Bản quay hai màn hình.** Đã bàn giao trên Drive 11 cảnh và bản ghép 06:30 của hồ sơ Sanh Khoa. Dùng [mốc và nội dung thực tế](IMPLEMENTATION_LOG.md#quay-demo-kidsafe) khi lồng tiếng. Bản thô chưa có tiếng hay phụ đề. Để đáp ứng R-D08, thêm thuyết minh hoặc phụ đề tiếng Việt và xuất bản nộp tại `demo/video.mp4`.
+**29/12/2026 · Video demo hai màn hình bản mới.** Đã quay lại và bàn giao tại Google Drive `DEMO-MMT` (`KidSafe-Demo-2026-12-29.mp4`, ID `1_46w2ofzZ0AJlDX6CZC9TwcAbByCKOr2`, `2560×720`, `30 fps`, `05:16.60`, `10,946,401` byte). Video quay liền mạch hai màn hình song song (gồm trọn luồng nhập mã ghép đôi, chặn ứng dụng GUI, chặn web & SafeSearch bằng Chrome thật, khóa/mở khóa từ xa, duyệt yêu cầu `+10 phút`, báo cáo 7 ngày/4 tuần, **xuất và mở tệp CSV thực tế** trên máy phụ huynh), không dùng terminal, không phụ đề/thuyết minh. Đã chuyển `KidSafe-Sanh-Khoa.mp4` và thư mục `11 canh raw` vào thùng rác Drive, xóa toàn bộ tệp tạm `.tmp/`. Máy ảo `KidSafe-Child01` vẫn đang giữ bản cài lab `1.3.1` đã ghép đôi với server demo đã tắt; quay lại snapshot sạch hoặc gỡ cài đặt trước lượt thử tiếp theo. [Chi tiết](IMPLEMENTATION_LOG.md#quay-demo-kidsafe).
+
+**29/12/2026 · Bản quay hai màn hình (lượt đầu, đã thay thế).** `KidSafe-Sanh-Khoa.mp4` và 11 cảnh cũ đã chuyển vào thùng rác Drive sau khi thay bằng `KidSafe-Demo-2026-12-29.mp4`.
 
 **29/12/2026 · Kịch bản video.** Đã cập nhật [11 cảnh quay](DEMO_REVIEW_2026-12-29.md) trong kho mã và Google Docs của nhóm, tổng thời lượng dự kiến 6 phút 30 giây. Cần đối chiếu bản dựng `demo/video.mp4` với R-D08, nhất là cảnh báo R-F1-04 và chặn ứng dụng R-F2-02. Khi trình bày kết quả mạng, phân biệt số đo từng lượt với thống kê 30 mẫu ở R-M4.
 
